@@ -160,11 +160,47 @@ public:
 
     uint8_t myAddress;  ///< Dirección asignada a este nodo
 
+// ============================================================
+// Módulo de Deduplicación (Stop-and-Wait ARQ)
+// ============================================================
+
+#define IRETH_MAX_NODES 16
+
+class FrameDeduplicator {
+public:
+    uint8_t last_seq[IRETH_MAX_NODES];
+    bool    has_received[IRETH_MAX_NODES];
+
+    FrameDeduplicator() {
+        reset();
+    }
+
+    void reset() {
+        for (int i = 0; i < IRETH_MAX_NODES; i++) {
+            last_seq[i] = 0xFF; // Valor inválido
+            has_received[i] = false;
+        }
+    }
+
+    bool isDuplicate(uint8_t src, uint8_t seq) {
+        if (src >= IRETH_MAX_NODES) return false;
+        return (has_received[src] && last_seq[src] == (seq & 0x0F));
+    }
+
+    void updateSequence(uint8_t src, uint8_t seq) {
+        if (src < IRETH_MAX_NODES) {
+            last_seq[src] = seq & 0x0F;
+            has_received[src] = true;
+        }
+    }
+};
+
 private:
     uint8_t _sendPin;
     uint8_t _recvPin;
     uint8_t _seq;   ///< Contador de secuencia (cicla 0–15)
     uint8_t _cw;    ///< Contention Window actual
+    FrameDeduplicator _deduplicator;
 
     // -- Construcción y envío de tramas --
 

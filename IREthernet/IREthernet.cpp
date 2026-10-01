@@ -25,6 +25,7 @@ void IREthernetClass::begin(uint8_t myAddr, uint8_t sendPin, uint8_t recvPin) {
     _recvPin  = recvPin;
     _seq      = 0;
     _cw       = IRETH_CW_MIN;
+    _deduplicator.reset();
 
     IrSender.begin(sendPin, DISABLE_LED_FEEDBACK);
     IrReceiver.begin(recvPin, ENABLE_LED_FEEDBACK);
@@ -298,6 +299,19 @@ bool IREthernetClass::receive(IRFrame& frame) {
     // ACK automático para DATA frames dirigidos a este nodo (no broadcast)
     if (frame.type == IRETH_TYPE_DATA && frame.dst != IRETH_ADDR_BROADCAST) {
         sendAck(frame.src, frame.seq);
+
+        // Deduplicación Stop-and-Wait ARQ
+        if (_deduplicator.isDuplicate(frame.src, frame.seq)) {
+            Serial.print(F("[IRETH] ⚠️ Trama duplicada descartada (src=0x"));
+            Serial.print(frame.src, HEX);
+            Serial.print(F(" seq="));
+            Serial.print(frame.seq);
+            Serial.println(F(") - ACK reenviado"));
+            return false; // Descartar de la capa de aplicación
+        }
+
+        // Trama nueva: registrar secuencia
+        _deduplicator.updateSequence(frame.src, frame.seq);
     }
 
     return true;

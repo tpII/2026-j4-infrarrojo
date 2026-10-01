@@ -141,6 +141,27 @@ IrReceiver.resume();   // Limpia buffer de recepción y rearma máquina de estad
 
 ---
 
+### 2.7 Fragmentación de Mensajes y el Problema del ACK Perdido (Deduplicación)
+
+#### El Problema
+Al implementar la fragmentación de strings largos (mensajes de más de 8 bytes partidos en múltiples tramas de 7 bytes) y mover físicamente la placa durante la transmisión, el mensaje reconstruido en el receptor contenía fragmentos repetidos.  
+Por ejemplo, enviando `"Hola fondo norte"` (16 bytes), el receptor reconstruyó `"Hola fondo norndo norte"` (23 bytes), duplicando el fragmento `"ndo nor"`.
+
+#### Causa Raíz (Anatomía del ACK Perdido en Stop-and-Wait ARQ)
+1. El emisor transmitió el Fragmento 1 (`seq=4`, `"ndo nor"`).
+2. El receptor lo recibió correctamente, lo agregó a su buffer de ensamblado y emitió el `ACK seq=4`.
+3. Al mover la placa, el haz óptico del ACK se desalineó y nunca llegó al emisor.
+4. El emisor, tras agotar el timeout de ACK, interpretó que el paquete no había llegado y retransmitió el Fragmento 1 (`seq=4`).
+5. El receptor recibió el reintento. Como no contaba con un filtro de números de secuencia pasados, trató la retransmisión como si fuese un paquete nuevo, concatenando `"ndo nor"` por segunda vez en el buffer.
+
+#### Solución: Módulo `FrameDeduplicator`
+Se implementó un deduplicador formal por emisor (`src`) de 16 estados (`last_seq[16]`):
+- Al recibir una trama DATA, el receptor **siempre reenvía el ACK** hacia el emisor para destrabarlo.
+- Si `isDuplicate(src, seq)` es verdadero (la secuencia recibida es igual a la última procesada de ese nodo), la capa de enlace **descarta la trama (`return false`)** sin entregarla a la aplicación.
+- Si la secuencia es nueva, se registra con `updateSequence(src, seq)` y se entrega a la capa superior.
+
+---
+
 ## 3. Features y Comportamientos Validados en los Logs
 
 A través de las pruebas en consola serie, se validaron formalmente las siguientes propiedades del stack:
@@ -153,6 +174,8 @@ A través de las pruebas en consola serie, se validaron formalmente las siguient
 | **Soporte Unicast y Broadcast** | Difusión dirigida a un nodo específico (con requerimiento de ACK) y difusión masiva a `0xF` (sin ACK, procesada por todos los nodos). |
 | **Stop-and-Wait ARQ** | El transmisor retiene el flujo de la aplicación hasta recibir la confirmación positiva (ACK) referenciada con el mismo número de secuencia (`seq`). |
 | **Retransmisión por Pérdida (Retries)** | Ante la ausencia de ACK (por interferencia o pérdida de paquete), el emisor retransmite automáticamente hasta `MAX_RETRY=5` intentos. |
+| **Deduplicación de Secuencia** | Descarte de tramas duplicadas ante pérdida de ACK en el canal de retorno, evitando corrupción del flujo de datos superior. |
+| **Fragmentación y Reensamblado (MTU)** | Segmentación de strings largos en fragmentos de hasta 7 bytes con flags `CONT` / `END`, reconstrucción en recepción y volcado HEX + ASCII. |
 | **Detección de Nodo Inalcanzable** | Tras agotar los reintentos hacia un nodo apagado, el stack aborta la transacción y notifica el error a la capa de aplicación. |
 
 ---
