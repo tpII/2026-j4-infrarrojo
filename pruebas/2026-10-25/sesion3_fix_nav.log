@@ -1,0 +1,207 @@
+    0.03 [A] <<abierto COM10>>
+    0.06 [B] <<abierto COM5>>
+    0.09 [C] <<abierto COM13>>
+    1.62 [B] ============================
+    1.62 [B]   IREthernet — Nodo 0x2     
+    1.62 [B] ============================
+    1.62 [B] [IRETH] Iniciado. addr=0x2 sendPin=3 recvPin=8
+    1.62 [B] 
+    1.62 [B] === IREthernet Nodo 0x2 ===
+    1.62 [B]   B       → broadcast
+    1.62 [B]   1       → unicast a 0x1
+    1.62 [B]   3       → unicast a 0x3
+    1.71 [A] ============================
+    1.71 [A]   IREthernet — Nodo 0x1     
+    1.71 [A] ============================
+    1.71 [A] [IRETH] Iniciado. addr=0x1 sendPin=3 recvPin=8
+    1.71 [A] 
+    1.71 [A] === IREthernet Nodo 0x1 ===
+    1.71 [A]   B       → broadcast
+    1.71 [A]   2       → unicast a 0x2
+    1.71 [A]   3       → unicast a 0x3
+    1.73 [B]   A       → ráfaga (fuerza colisiones)
+    1.73 [B]   M <txt> → setear mensaje (ej: M HOLA DESDE NODO 2)
+    1.73 [B]   C       → borrar mensaje (vuelve a contador)
+    1.73 [B]   ?       → este menú
+    1.73 [B]   [Mensaje activo]: ninguno (modo contador)
+    1.73 [B] ===========================
+    1.81 [A]   A       → ráfaga (fuerza colisiones)
+    1.81 [A]   M <txt> → setear mensaje (ej: M HOLA MUNDO)
+    1.81 [A]   C       → borrar mensaje (vuelve a contador)
+    1.81 [A]   ?       → este menú
+    1.81 [A]   [Mensaje activo]: ninguno (modo contador)
+    1.81 [A] ===========================
+    6.91 [C] >>> ?
+    6.93 [C] 
+    6.93 [C] === IREthernet Nodo 0x3 (ESP32) ===
+    6.93 [C]   B       → broadcast
+    6.93 [C]   1       → unicast a 0x1
+    6.93 [C]   2       → unicast a 0x2
+    6.93 [C]   A       → ráfaga (fuerza colisiones)
+    6.93 [C]   M <txt> → setear mensaje (ej: M HOLA DESDE ESP32)
+    7.05 [C]   C       → borrar mensaje (vuelve a contador)
+    7.05 [C]   ?       → este menú
+    7.05 [C]   [Mensaje activo]: ninguno (modo contador)
+    7.05 [C] ====================================
+   15.74 [B] >>> M Mensaje del nodo B
+   15.74 [C] >>> M Texto desde la ESP32
+   15.74 [B] >>> 1
+   15.74 [C] >>> 1
+   15.82 [B] [APP] Mensaje seteado: "Mensaje del nodo B" (18 bytes)
+   15.82 [B] [APP] Enviando a nodo 0x1...
+   15.82 [B] [APP-TX] Iniciando envío de string (18 bytes, msg=0) a dst=0x1
+   15.82 [B] [APP-TX] Fragmento 0 (6 bytes) [CONT]: "Mensaj"
+   15.87 [C] [APP] Mensaje seteado: "Texto desde la ESP32" (20 bytes)
+   15.87 [C] [APP] Enviando a nodo 0x1...
+   15.87 [C] [APP-TX] Iniciando envío de string (20 bytes, msg=0) a dst=0x1
+   15.87 [C] [APP-TX] Fragmento 0 (6 bytes) [CONT]: "Texto "
+   16.03 [B] [IRETH] TX: dst=0x1 seq=7 len=8 intento=1
+   16.07 [C] [IRETH] TX: dst=0x1 seq=5 len=8 intento=1
+   16.17 [A] [DEBUG RX] proto=0 raw=0xE2A14636 addr=0x0 cmd=0x0
+   16.38 [A] [DEBUG RX] proto=0 raw=0x44F93892 addr=0x0 cmd=0x0
+   16.49 [A] [DEBUG RX] proto=2 raw=0x7F80F708 addr=0x0 cmd=0x0
+   16.70 [A] [DEBUG RX] proto=0 raw=0xC7F30D4A addr=0x0 cmd=0x0
+   16.92 [A] [DEBUG RX] proto=2 raw=0x1080 addr=0x0 cmd=0x0
+   17.03 [A] [DEBUG RX] proto=0 raw=0x9E47CDD6 addr=0x0 cmd=0x0
+   17.26 [A] [DEBUG RX] proto=0 raw=0x584511AB addr=0x0 cmd=0x0
+   17.37 [A] [DEBUG RX] proto=0 raw=0xD047E419 addr=0x0 cmd=0x0
+   19.43 [C] [IRETH] Sin ACK (timeout). Reintento 1
+   19.43 [C] [IRETH] Backoff tras fallo 600 ms (CW=4)
+   19.43 [B] [IRETH] Sin ACK (timeout). Reintento 1
+   19.43 [B] [IRETH] Backoff tras fallo 600 ms (CW=4)
+   20.17 [B] [IRETH] TX: dst=0x1 seq=7 len=8 intento=2
+   20.22 [C] [IRETH] TX: dst=0x1 seq=5 len=8 intento=2
+   20.35 [A] [DEBUG RX] proto=0 raw=0x240D2327 addr=0x0 cmd=0x0
+   20.55 [A] [DEBUG RX] proto=2 raw=0x3E0 addr=0x0 cmd=0x0
+   20.66 [A] [DEBUG RX] proto=0 raw=0xD20625C6 addr=0x0 cmd=0x0
+   20.86 [A] [DEBUG RX] proto=0 raw=0x34327C39 addr=0x0 cmd=0x0
+   21.08 [A] [DEBUG RX] proto=0 raw=0xC1FDF9C9 addr=0x0 cmd=0x0
+   21.18 [A] [DEBUG RX] proto=0 raw=0x9A0E7B9C addr=0x0 cmd=0x0
+   21.39 [A] [DEBUG RX] proto=0 raw=0x97FD59E addr=0x0 cmd=0x0
+   21.50 [A] [DEBUG RX] proto=0 raw=0xCEA98D73 addr=0x0 cmd=0x0
+   23.50 [B] [IRETH] Sin ACK (timeout). Reintento 2
+   23.50 [B] [IRETH] Backoff tras fallo 800 ms (CW=8)
+   23.60 [C] [IRETH] Sin ACK (timeout). Reintento 2
+   23.60 [C] [IRETH] Backoff tras fallo 1400 ms (CW=8)
+   24.59 [B] [IRETH] TX: dst=0x1 seq=7 len=8 intento=3
+   24.72 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   25.88 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=7 len=8
+   25.97 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+   25.97 [C] [IRETH] NAV activo, esperando 1000 ms (ACK ajeno en curso)
+   25.99 [A] [IRETH] Enviando ACK seq=7 a dst=0x2
+   26.18 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   26.70 [B] [IRETH] ACK recibido. TX exitoso
+   26.74 [A] [APP] RX ← src=0x2 seq=7 len=8 HEX: 40 00 4D 65 6E 73 61 6A 
+   26.74 [A]    [Fragmento 0 de msg=0 acumulado: 6 bytes]
+   26.77 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+   26.80 [B] [APP-TX] Fragmento 1 (6 bytes) [CONT]: "e del "
+   26.92 [B] [IRETH] TX: dst=0x1 seq=8 len=8 intento=1
+   27.16 [C] [IRETH] TX: dst=0x1 seq=5 len=8 intento=3
+   27.18 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   27.84 [A] [IRETH] Timeout esperando len/flags pkt
+   27.94 [A] [DEBUG RX] proto=0 raw=0x48C65B5D addr=0x0 cmd=0x0
+   28.16 [A] [DEBUG RX] proto=0 raw=0xE77A1BB9 addr=0x0 cmd=0x0
+   28.27 [A] [DEBUG RX] proto=0 raw=0x284F59D5 addr=0x0 cmd=0x0
+   28.48 [A] [DEBUG RX] proto=7 raw=0x11EEC23D addr=0x3D cmd=0xEE
+   30.30 [B] [IRETH] Sin ACK (timeout). Reintento 1
+   30.30 [B] [IRETH] Backoff tras fallo 200 ms (CW=4)
+   30.53 [C] [IRETH] Sin ACK (timeout). Reintento 3
+   30.53 [C] [IRETH] Backoff tras fallo 1600 ms (CW=16)
+   30.73 [B] [IRETH] TX: dst=0x1 seq=8 len=8 intento=2
+   30.90 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   32.06 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=8 len=8
+   32.13 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+   32.13 [C] [IRETH] NAV activo, esperando 1000 ms (ACK ajeno en curso)
+   32.17 [A] [IRETH] Enviando ACK seq=8 a dst=0x2
+   32.41 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   32.85 [B] [IRETH] ACK recibido. TX exitoso
+   32.92 [A] [APP] RX ← src=0x2 seq=8 len=8 HEX: 40 01 65 20 64 65 6C 20 
+   32.92 [A]    [Fragmento 1 de msg=0 acumulado: 12 bytes]
+   32.95 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+   32.95 [B] [APP-TX] Fragmento 2 (6 bytes) [END]: "nodo B"
+   33.16 [B] [IRETH] TX: dst=0x1 seq=9 len=8 intento=1
+   33.34 [C] [IRETH] TX: dst=0x1 seq=5 len=8 intento=4
+   33.36 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   33.67 [A] [IRETH] Timeout esperando addr/type pkt
+   33.79 [A] [DEBUG RX] proto=0 raw=0xBDD7DC84 addr=0x0 cmd=0x0
+   34.00 [A] [DEBUG RX] proto=0 raw=0x23F2B3F8 addr=0x0 cmd=0x0
+   34.12 [A] [DEBUG RX] proto=0 raw=0x88A97F47 addr=0x0 cmd=0x0
+   34.34 [A] [DEBUG RX] proto=0 raw=0x2BFCC3B5 addr=0x0 cmd=0x0
+   34.45 [A] [DEBUG RX] proto=0 raw=0xC2A85A93 addr=0x0 cmd=0x0
+   36.48 [B] [IRETH] Sin ACK (timeout). Reintento 1
+   36.48 [B] [IRETH] Backoff tras fallo 0 ms (CW=4)
+   36.70 [B] [IRETH] TX: dst=0x1 seq=9 len=8 intento=2
+   36.71 [C] [IRETH] Sin ACK (timeout). Reintento 4
+   36.71 [C] [IRETH] Backoff tras fallo 1000 ms (CW=16)
+   36.92 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   38.10 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=9 len=8
+   38.12 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+   38.12 [C] [IRETH] NAV activo, esperando 1000 ms (ACK ajeno en curso)
+   38.20 [A] [IRETH] Enviando ACK seq=9 a dst=0x2
+   38.32 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   38.85 [A] [APP] RX ← src=0x2 seq=9 len=8 HEX: 41 02 6E 6F 64 6F 20 42 
+   38.85 [A] ---------------------------------------------
+   38.85 [A] 📩 [MENSAJE REENSAMBLADO] De nodo 0x2 (18 bytes, msg=0):
+   38.85 [A]    HEX:   4D 65 6E 73 61 6A 65 20 64 65 6C 20 6E 6F 64 6F 20 42 
+   38.86 [B] [IRETH] ACK recibido. TX exitoso
+   38.86 [B] [APP-TX] ✅ String completo enviado y confirmado!
+   38.93 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+   38.95 [A]    ASCII: "Mensaje del nodo B"
+   38.95 [A] ---------------------------------------------
+   39.32 [C] [IRETH] TX: dst=0x1 seq=5 len=8 intento=5
+   39.39 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   39.39 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   40.57 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=5 len=8
+   40.57 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+   40.78 [A] [IRETH] Enviando ACK seq=5 a dst=0x3
+   40.88 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   40.97 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   41.41 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+   41.41 [A] [APP] RX ← src=0x3 seq=5 len=8 HEX: 40 00 54 65 78 74 6F 20 
+   41.41 [A]    [Fragmento 0 de msg=0 acumulado: 6 bytes]
+   41.52 [C] [IRETH] ACK recibido. TX exitoso
+   41.52 [C] [APP-TX] Fragmento 1 (6 bytes) [CONT]: "desde "
+   41.72 [C] [IRETH] TX: dst=0x1 seq=6 len=8 intento=1
+   41.82 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   41.82 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   43.01 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=6 len=8
+   43.01 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+   43.12 [A] [IRETH] Enviando ACK seq=6 a dst=0x3
+   43.32 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   43.37 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   43.78 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+   43.90 [A] [APP] RX ← src=0x3 seq=6 len=8 HEX: 40 01 64 65 73 64 65 20 
+   43.90 [A]    [Fragmento 1 de msg=0 acumulado: 12 bytes]
+   43.94 [C] [IRETH] ACK recibido. TX exitoso
+   43.94 [C] [APP-TX] Fragmento 2 (6 bytes) [CONT]: "la ESP"
+   44.13 [C] [IRETH] TX: dst=0x1 seq=7 len=8 intento=1
+   44.23 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   44.23 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   45.48 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=7 len=8
+   45.48 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+   45.58 [A] [IRETH] Enviando ACK seq=7 a dst=0x3
+   45.69 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   45.78 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   46.21 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+   46.21 [A] [APP] RX ← src=0x3 seq=7 len=8 HEX: 40 02 6C 61 20 45 53 50 
+   46.21 [A]    [Fragmento 2 de msg=0 acumulado: 18 bytes]
+   46.33 [C] [IRETH] ACK recibido. TX exitoso
+   46.33 [C] [APP-TX] Fragmento 3 (2 bytes) [END]: "32"
+   46.54 [C] [IRETH] TX: dst=0x1 seq=8 len=4 intento=1
+   46.63 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   46.63 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   47.51 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=8 len=4
+   47.51 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+   47.61 [A] [IRETH] Enviando ACK seq=8 a dst=0x3
+   47.84 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   47.86 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   48.28 [A] [APP] RX ← src=0x3 seq=8 len=4 HEX: 41 03 33 32 
+   48.28 [A] ---------------------------------------------
+   48.28 [A] 📩 [MENSAJE REENSAMBLADO] De nodo 0x3 (20 bytes, msg=0):
+   48.28 [A]    HEX:   54 65 78 74 6F 20 64 65 73 64 65 20 6C 61 20 45 53 50 33 32 
+   48.29 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+   48.34 [C] [IRETH] ACK recibido. TX exitoso
+   48.35 [C] [APP-TX] ✅ String completo enviado y confirmado!
+   48.38 [A]    ASCII: "Texto desde la ESP32"
+   48.38 [A] ---------------------------------------------
+  302.69 [-] <<monitor detenido>>

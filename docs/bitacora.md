@@ -13,8 +13,15 @@
    - [2.4 Clasificación de Protocolo en IRremote 4.x: NEC vs ONKYO](#24-clasificación-de-protocolo-en-irremote-4x-nec-vs-onkyo)
    - [2.5 Timings de Capa de Enlace: Inter-Packet Gap, SIFS y AGC Recovery](#25-timings-de-capa-de-enlace-inter-packet-gap-sifs-y-agc-recovery)
    - [2.6 Transición Half-Duplex TX ➔ RX y Limpieza de Buffers](#26-transición-half-duplex-tx--rx-y-limpieza-de-buffers)
+   - [2.7 Fragmentación de Mensajes y el Problema del ACK Perdido (Deduplicación)](#27-fragmentación-de-mensajes-y-el-problema-del-ack-perdido-deduplicación)
+   - [2.8 Mezcla de Mensajes en el Reensamblado (Fragmentos Huérfanos)](#28-mezcla-de-mensajes-en-el-reensamblado-fragmentos-huérfanos)
+   - [2.9 Fallas de Recepción en Broadcast](#29-fallas-de-recepción-en-broadcast)
+   - [2.10 Colisiones Sincronizadas: Faltaba el Backoff Tras un Fallo](#210-colisiones-sincronizadas-faltaba-el-backoff-tras-un-fallo)
+   - [2.11 Timeout por Paquete y ACK sin Protección (NAV)](#211-timeout-por-paquete-y-ack-sin-protección-nav)
+   - [2.12 Fragmentos Interrumpidos e Inanición (More Fragments y Cesión del Canal)](#212-fragmentos-interrumpidos-e-inanición-more-fragments-y-cesión-del-canal)
 3. [Features y Comportamientos Validados en los Logs](#3-features-y-comportamientos-validados-en-los-logs)
 4. [Análisis Forense de los Logs Reales Obtenidos](#4-análisis-forense-de-los-logs-reales-obtenidos)
+5. [Validación en Hardware (2026-10-25)](#5-validación-en-hardware-2026-10-25)
 
 ---
 
@@ -160,6 +167,77 @@ Se implementó un deduplicador formal por emisor (`src`) de 16 estados (`last_se
 - Si `isDuplicate(src, seq)` es verdadero (la secuencia recibida es igual a la última procesada de ese nodo), la capa de enlace **descarta la trama (`return false`)** sin entregarla a la aplicación.
 - Si la secuencia es nueva, se registra con `updateSequence(src, seq)` y se entrega a la capa superior.
 
+### 2.8 Mezcla de Mensajes en el Reensamblado (Fragmentos Huérfanos)
+
+#### El Problema
+A veces, cuando un nodo transmitía dos mensajes seguidos, el receptor reconstruía un texto desordenado: parte del primer mensaje quedaba pegada a palabras del segundo. El emisor no mostraba ningún error en esa transmisión; el problema solo se veía en la recepción.
+
+#### Causa Raíz
+El reensamblado usaba un único buffer global, que solo se vaciaba al llegar un fragmento `END`. El encabezado de aplicación tenía un solo byte (`CONT`/`END`), sin índice de fragmento ni identificador de mensaje, así que el receptor no podía detectar un mensaje incompleto. Si el `END` no llegaba, el mensaje siguiente se concatenaba detrás de los fragmentos acumulados. Había tres escenarios que llevaban a esto:
+1. **El emisor abortaba a mitad del mensaje** (5 reintentos sin ACK) y no avisaba.
+2. **Falso duplicado por SEQ reutilizado:** `_seq` avanzaba solo si había éxito. Si la trama llegaba pero se perdían todos sus ACK, el mensaje siguiente salía con el mismo SEQ. El receptor lo tomaba como retransmisión, le mandaba ACK **y lo descartaba**, así que se perdía el primer fragmento del mensaje nuevo sin que nadie se enterara.
+3. **Pérdida de un fragmento de broadcast**, que no tiene ACK ni retransmisión.
+
+#### Solución
+- **Encabezado de fragmento de 2 bytes:** `[CONT|END] [MSG_ID(4b) | FRAG_IDX(4b)]`, con hasta 6 bytes de texto por trama y mensajes de hasta 96 bytes.
+- **Un buffer de reensamblado por nodo origen.** Un mensaje a medias se descarta, con aviso, en tres casos: llega un fragmento fuera de secuencia, empieza otro mensaje o pasan 30 s sin fragmentos.
+- **SEQ por destino**, que avanza siempre, haya éxito o no, y arranca en un valor aleatorio. Así un reinicio del nodo tampoco provoca falsos duplicados.
+- `waitForAck` también verifica el origen del ACK.
+
+### 2.9 Fallas de Recepción en Broadcast
+
+#### El Problema
+Los broadcasts se perdían en recepción más seguido que los unicast, y el emisor siempre informaba `Broadcast enviado OK`.
+
+#### Causa Raíz
+1. **Sin ACK no hay retransmisión.** En unicast, los reintentos ocultan la tasa de error del canal; en broadcast, cualquier pérdida es definitiva.
+2. **Receptores ocupados transmitiendo.** Si un nodo estaba dentro de su propio `send()`, la trama se perdía: en el carrier sense se consumía el preámbulo solo para concluir "canal ocupado", y mientras esperaba un ACK la trama se recibía completa pero se descartaba porque no era el ACK esperado.
+
+#### Solución
+- **Cada trama broadcast se emite 3 veces** (`IRETH_BCAST_REPEAT`) con el mismo SEQ. El receptor descarta las copias con un deduplicador propio del broadcast.
+- **Cola de recepción de 3 tramas** para las tramas que llegan mientras el nodo transmite (durante el carrier sense, el backoff o la espera de ACK). Si la cola está llena, la trama no recibe ACK y el emisor la reintenta.
+
+### 2.10 Colisiones Sincronizadas: Faltaba el Backoff Tras un Fallo
+
+#### El Problema
+Prueba con dos nodos (B y C) mandándole un string a A al mismo tiempo: chocaron **en los 5 intentos**, separados por menos de 70 ms, y los dos abortaron.
+
+#### Causa Raíz
+Después de un intento sin ACK, `send()` duplicaba la CW pero reintentaba **sin ningún backoff aleatorio**. Cada intento dura lo mismo (trama + 2 s de timeout de ACK), así que dos nodos que chocaban una vez quedaban sincronizados para siempre. Este defecto ya estaba en la versión original.
+
+#### Solución
+- **Backoff aleatorio de [0, CW) slots** después de cada intento fallido, sin dejar de escuchar el canal (`listenFor()`).
+- **Slot de 100 a 200 ms.** Un nodo tarda unos 170 ms en detectar a otro que empezó a transmitir: 100 ms de pausa inicial en `sendFrame` más 67 ms del paquete NEC del preámbulo. Con slots de 100 ms, dos nodos en slots contiguos seguían chocando.
+
+### 2.11 Timeout por Paquete y ACK sin Protección (NAV)
+
+#### El Problema
+Con el backoff corregido, la contención siguió perdiendo tramas que deberían haber llegado.
+
+#### Causa Raíz
+1. **Timeout por paquete de 1000 ms.** A perdió un paquete de una trama de B y siguió esperando. Mientras tanto C empezó a transmitir, A tomó el preámbulo de C como fin de la trama de B (`END marker invalido: 0x55`) y **se perdieron las dos tramas**.
+2. **El ACK no estaba protegido.** Un tercer nodo que escuchaba un DATA ajeno solo esperaba DIFS más un backoff que podía ser 0, y transmitía encima del ACK del destino.
+3. **Las esperas por canal ocupado gastaban intentos**, así que un nodo podía abortar sin haber llegado a transmitir 5 veces.
+
+#### Solución
+- **`IRETH_PKT_TIMEOUT_MS = 400`.** Los paquetes llegan cada ~170 ms, así que una trama rota se abandona enseguida.
+- **NAV (carrier sense virtual, como en 802.11):** después de escuchar un DATA unicast dirigido a otro nodo, el canal se considera ocupado durante 1000 ms, lo que dura el ACK.
+- **Después del NAV o de encontrar el canal ocupado, backoff aleatorio** antes del DIFS.
+- **Las esperas no cuentan como intentos.** Tienen su propio límite (`IRETH_MAX_DEFER = 10`).
+
+### 2.12 Fragmentos Interrumpidos e Inanición (More Fragments y Cesión del Canal)
+
+#### El Problema
+1. Cuando el que esperaba terminaba su NAV, el emisor ya salía con el fragmento siguiente del mismo mensaje. En el log, el DIFS del que esperaba terminó **10 ms antes** de poder detectar ese preámbulo, y chocaron.
+2. Para solucionarlo se extendió el NAV, pero eso también protegía el **mensaje siguiente** de un emisor con tráfico continuo, y el otro nodo nunca conseguía el canal (inanición). Con 5 mensajes por nodo, B abortó uno por `canal ocupado demasiado tiempo`. A descartó correctamente los 12 bytes que había recibido de ese mensaje.
+
+#### Solución (equivalente a 802.11)
+- **Bit `IRETH_FLAG_MORE` en FLAGS** (antes reservado). La aplicación lo activa en todos los fragmentos salvo el último. Quien escucha un DATA con ese bit aplica un NAV de 1400 ms (`IRETH_NAV_MORE_MS`): alcanza para que el fragmento siguiente del emisor se escuche antes de que termine su DIFS, y así el mensaje se completa sin interrupciones. Sin el bit, el NAV es de 1000 ms.
+- **Cesión del canal:** al terminar un mensaje (trama sin el bit), el emisor espera `IRETH_YIELD_MS = 1000` antes de su próxima trama. Así el nodo que estaba esperando toma el canal.
+
+#### Resultado
+B y C mandándole 5 strings cada uno a A al mismo tiempo: **10/10 mensajes entregados**, alternados B/C/B/C, con 1 solo reintento por nodo en 15 y 20 tramas.
+
 ---
 
 ## 3. Features y Comportamientos Validados en los Logs
@@ -171,11 +249,12 @@ A través de las pruebas en consola serie, se validaron formalmente las siguient
 | **Estructuración de Trama (Framing)** | Ensamblado y desensamblado de tramas con preámbulo de sincronización `0xAA55`, direccionamiento, longitud, carga útil y delimitador de fin de trama `0xEE`. |
 | **Control de Integridad (FCS / Checksum)** | Cálculo y validación de Checksum XOR de extremo a extremo. Los paquetes corruptos son descartados inmediatamente sin procesar. |
 | **Filtrado MAC (Address Filtering)** | Los nodos rechazan silenciosamente tramas dirigidas a otras direcciones unicast (ej: el Nodo 2 ignorando tramas dirigidas a `0x3`). |
-| **Soporte Unicast y Broadcast** | Difusión dirigida a un nodo específico (con requerimiento de ACK) y difusión masiva a `0xF` (sin ACK, procesada por todos los nodos). |
+| **Soporte Unicast y Broadcast** | Difusión dirigida a un nodo específico (con requerimiento de ACK) y difusión masiva a `0xF` (sin ACK, con 3 copias por trama y descarte de las repetidas en el receptor). |
 | **Stop-and-Wait ARQ** | El transmisor retiene el flujo de la aplicación hasta recibir la confirmación positiva (ACK) referenciada con el mismo número de secuencia (`seq`). |
 | **Retransmisión por Pérdida (Retries)** | Ante la ausencia de ACK (por interferencia o pérdida de paquete), el emisor retransmite automáticamente hasta `MAX_RETRY=5` intentos. |
 | **Deduplicación de Secuencia** | Descarte de tramas duplicadas ante pérdida de ACK en el canal de retorno, evitando corrupción del flujo de datos superior. |
-| **Fragmentación y Reensamblado (MTU)** | Segmentación de strings largos en fragmentos de hasta 7 bytes con flags `CONT` / `END`, reconstrucción en recepción y volcado HEX + ASCII. |
+| **Fragmentación y Reensamblado (MTU)** | Segmentación de strings de hasta 96 bytes en fragmentos de 6 bytes con encabezado `CONT`/`END` + ID de mensaje + índice. Reensamblado por nodo origen, con descarte de mensajes incompletos. |
+| **CSMA/CA completo** | Backoff exponencial tras fallo, NAV para proteger el ACK, bit More Fragments y cesión del canal al terminar cada mensaje (ver 2.10 a 2.12). |
 | **Detección de Nodo Inalcanzable** | Tras agotar los reintentos hacia un nodo apagado, el stack aborta la transacción y notifica el error a la capa de aplicación. |
 
 ---
@@ -231,3 +310,25 @@ Simultáneamente en el Nodo 2 (oyente del canal):
 [IRETH] Frame para otro nodo (dst=0x3), ignorando
 ```
 * **Explicación:** Como el medio es un éter inalámbrico compartido, el Nodo 2 capturó todas las transmisiones del Nodo 1 hacia el Nodo 3. Al inspeccionar el encabezado de capa 2 y comprobar que la dirección destino (`0x3`) no coincide con la propia (`0x2`), descartó el paquete sin responder ACK. Como el Nodo 3 no estaba conectado, el transmisor reintentó 5 veces y abortó correctamente.
+
+---
+
+## 5. Validación en Hardware (2026-10-25)
+
+Tres nodos (A = Uno 0x1, B = Uno 0x2, C = ESP32 0x3) en triángulo, a distancia muy corta y mirándose entre sí: es el **caso ideal**, para depurar el protocolo y no para caracterizar el canal. Las pruebas se hicieron con el comando `T <d> <n>` y los contadores de `S`. Los logs completos están en [`pruebas/2026-10-25/`](../pruebas/2026-10-25/).
+
+### Regresión con la versión final
+
+| Prueba | Mensajes | Entregados | Tramas emitidas | Reintentos | Tiempo | Goodput |
+|---|---|---|---|---|---|---|
+| Unicast contador A→B | 10 × 1 B | 10/10 | 14 | 4 | 41,4 s | 0,24 B/s |
+| Unicast string A→C | 5 × 16 B | 5/5 | 15 | 0 | 39,7 s | 2,02 B/s |
+| Broadcast string desde A | 5 × 16 B | 5/5 en B y en C | 45 (15 × 3 copias) | — | 73,0 s | 1,10 B/s |
+| Ráfaga `A` (broadcast + unicast a B y a C) | 4 recepciones | 4/4 | — | — | 29,9 s | — |
+| Contención: B→A y C→A simultáneos | 5 + 5 strings (18 y 20 B) | **10/10** | 16 + 21 | 1 + 1 | 79–89 s | 1,13 B/s por nodo |
+
+**Observaciones**
+- En broadcast, B recibió 44 de las 45 copias y C las 45. La repetición absorbió la pérdida.
+- En contención, los turnos se alternaron estrictamente (B, C, B, C…) gracias a la cesión del canal.
+- El goodput del contador (1 byte por trama) muestra que el costo fijo domina: cada trama dura más de 1 s aunque lleve un solo byte útil.
+- `deferrals` también cuenta las esperas por cesión propia del canal (1 por mensaje), por eso no es cero aunque no haya contención.

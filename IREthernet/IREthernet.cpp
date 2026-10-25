@@ -23,9 +23,12 @@ void IREthernetClass::begin(uint8_t myAddr, uint8_t sendPin, uint8_t recvPin) {
     myAddress = myAddr & 0xF;
     _sendPin  = sendPin;
     _recvPin  = recvPin;
-    _seq      = 0;
     _cw       = IRETH_CW_MIN;
     _deduplicator.reset();
+    resetStats();
+    _bcastDeduplicator.reset();
+    _rxHead   = 0;
+    _rxCount  = 0;
 
     IrSender.begin(sendPin, DISABLE_LED_FEEDBACK);
     IrReceiver.begin(recvPin, ENABLE_LED_FEEDBACK);
@@ -33,6 +36,12 @@ void IREthernetClass::begin(uint8_t myAddr, uint8_t sendPin, uint8_t recvPin) {
     // Seed del generador de números aleatorios para el backoff
     // Usamos el pin analógico A0 (ruido de ADC como entropía)
     randomSeed(analogRead(A0) + myAddr * 137);
+
+    // SEQ inicial aleatorio: si este nodo se reinicia, evita que su primera trama
+    // repita el último SEQ que el receptor tiene registrado (falso duplicado)
+    for (uint8_t i = 0; i < IRETH_MAX_NODES; i++) {
+        _seqTo[i] = (uint8_t)random(0, 16);
+    }
 
     Serial.print(F("[IRETH] Iniciado. addr=0x"));
     Serial.print(myAddress, HEX);
@@ -62,10 +71,22 @@ bool IREthernetClass::isMediumBusy(uint16_t listenMs) {
     unsigned long start = millis();
     while (millis() - start < listenMs) {
         if (IrReceiver.decode()) {
-            uint32_t raw = IrReceiver.decodedIRData.decodedRawData;
+            uint32_t raw        = IrReceiver.decodedIRData.decodedRawData;
+            decode_type_t proto = IrReceiver.decodedIRData.protocol;
+            uint8_t  addr       = (uint8_t)(IrReceiver.decodedIRData.address & 0xFF);
+            uint8_t  cmd        = (uint8_t)(IrReceiver.decodedIRData.command  & 0xFF);
             IrReceiver.resume();
             if (raw != 0) {
-                // Cualquier señal IR válida indica que el medio está ocupado
+                // Cualquier señal IR válida indica que el medio está ocupado.
+                // Si es el inicio de una trama IREthernet se recibe igual: puede ser
+                // para este nodo (o broadcast) y de lo contrario se perdería.
+                if ((proto == NEC || proto == ONKYO) &&
+                    addr == IRETH_PREAMBLE_ADDR && cmd == IRETH_PREAMBLE_CMD) {
+                    IRFrame frame;
+                    if (receiveFrameBody(frame, IRETH_PKT_TIMEOUT_MS)) {
+                        handleFrameDuringSend(frame);
+                    }
+                }
                 return true;
             }
         }
@@ -171,6 +192,7 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
     // Paquete 1: DST|SRC, TYPE|SEQ
     if (!recvNECPacket(addr, cmd, timeoutMs)) {
         Serial.println(F("[IRETH] Timeout esperando addr/type pkt"));
+        stats.rxErrors++;
         return false;
     }
     frame.dst  = (addr >> 4) & 0x0F;
@@ -181,6 +203,7 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
     // Paquete 2: LEN, FLAGS
     if (!recvNECPacket(addr, cmd, timeoutMs)) {
         Serial.println(F("[IRETH] Timeout esperando len/flags pkt"));
+        stats.rxErrors++;
         return false;
     }
     frame.len   = addr;
@@ -191,6 +214,7 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
         Serial.print(F("[IRETH] LEN invalido: "));
         Serial.println(frame.len);
         frame.valid = false;
+        stats.rxErrors++;
         return false;
     }
 
@@ -199,6 +223,7 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
     while (i < frame.len) {
         if (!recvNECPacket(addr, cmd, timeoutMs)) {
             Serial.println(F("[IRETH] Timeout en payload pkt"));
+            stats.rxErrors++;
             return false;
         }
         frame.payload[i++] = addr;
@@ -210,12 +235,14 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
     // Último paquete: CHECKSUM, END (debe ser 0xEE)
     if (!recvNECPacket(addr, cmd, timeoutMs)) {
         Serial.println(F("[IRETH] Timeout esperando checksum pkt"));
+        stats.rxErrors++;
         return false;
     }
     if (cmd != IRETH_END_CMD) {
         Serial.print(F("[IRETH] END marker invalido: 0x"));
         Serial.println(cmd, HEX);
         frame.valid = false;
+        stats.rxErrors++;
         return false;
     }
 
@@ -228,6 +255,7 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
         Serial.print(F(" calculado=0x"));
         Serial.println(frame.checksum, HEX);
         frame.valid = false;
+        stats.rxErrors++;
         return false;
     }
 
@@ -240,6 +268,11 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
 // ============================================================
 
 bool IREthernetClass::receive(IRFrame& frame) {
+    // Primero entregar las tramas que llegaron mientras este nodo transmitía
+    if (dequeueFrame(frame)) {
+        return true;
+    }
+
     // Verificar si hay un paquete NEC disponible (no bloquea)
     if (!IrReceiver.decode()) {
         return false;
@@ -270,10 +303,18 @@ bool IREthernetClass::receive(IRFrame& frame) {
     }
 
     // Preamble detectado: recibir el resto de la trama (bloqueante, con timeout)
-    if (!receiveFrameBody(frame, 1000)) {
+    if (!receiveFrameBody(frame, IRETH_PKT_TIMEOUT_MS)) {
         return false;
     }
 
+    return acceptFrame(frame);
+}
+
+// ============================================================
+// Aceptación de tramas (filtro de dirección, ACK y deduplicación)
+// ============================================================
+
+bool IREthernetClass::acceptFrame(IRFrame& frame) {
     // Filtrar frames no dirigidos a este nodo (excepto broadcast)
     if (frame.dst != myAddress && frame.dst != IRETH_ADDR_BROADCAST) {
         // Frame válido pero para otro nodo — lo descartamos silenciosamente
@@ -281,6 +322,14 @@ bool IREthernetClass::receive(IRFrame& frame) {
         Serial.print(F("[IRETH] Frame para otro nodo (dst=0x"));
         Serial.print(frame.dst, HEX);
         Serial.println(F("), ignorando"));
+        stats.rxOthers++;
+
+        // DATA unicast ajeno: el destino va a responder con un ACK, no transmitir encima
+        if (frame.type == IRETH_TYPE_DATA) {
+            _navUntil  = millis() + ((frame.flags & IRETH_FLAG_MORE) ? IRETH_NAV_MORE_MS
+                                                                     : IRETH_NAV_MS);
+            _navActive = true;
+        }
         return false;
     }
 
@@ -296,24 +345,66 @@ bool IREthernetClass::receive(IRFrame& frame) {
     Serial.print(F(" len="));
     Serial.println(frame.len);
 
-    // ACK automático para DATA frames dirigidos a este nodo (no broadcast)
-    if (frame.type == IRETH_TYPE_DATA && frame.dst != IRETH_ADDR_BROADCAST) {
-        sendAck(frame.src, frame.seq);
+    if (frame.type == IRETH_TYPE_DATA) {
+        bool isBcast = (frame.dst == IRETH_ADDR_BROADCAST);
 
-        // Deduplicación Stop-and-Wait ARQ
-        if (_deduplicator.isDuplicate(frame.src, frame.seq)) {
-            Serial.print(F("[IRETH] ⚠️ Trama duplicada descartada (src=0x"));
+        // ACK automático para DATA frames dirigidos a este nodo (no broadcast)
+        if (!isBcast) {
+            sendAck(frame.src, frame.seq);
+        }
+
+        // Deduplicación: retransmisiones unicast (ACK perdido) y copias de broadcast.
+        // Cada tipo lleva su propia secuencia en el emisor, así que se registran por separado.
+        FrameDeduplicator& dedup = isBcast ? _bcastDeduplicator : _deduplicator;
+        if (dedup.isDuplicate(frame.src, frame.seq)) {
+            if (isBcast) {
+                Serial.print(F("[IRETH] Copia de broadcast repetida descartada (src=0x"));
+            } else {
+                Serial.print(F("[IRETH] ⚠️ Trama duplicada descartada (src=0x"));
+            }
             Serial.print(frame.src, HEX);
             Serial.print(F(" seq="));
             Serial.print(frame.seq);
-            Serial.println(F(") - ACK reenviado"));
+            Serial.println(isBcast ? F(")") : F(") - ACK reenviado"));
+            stats.rxDup++;
             return false; // Descartar de la capa de aplicación
         }
 
         // Trama nueva: registrar secuencia
-        _deduplicator.updateSequence(frame.src, frame.seq);
+        dedup.updateSequence(frame.src, frame.seq);
+        stats.rxData++;
     }
 
+    return true;
+}
+
+// ============================================================
+// Tramas recibidas durante send()
+// ============================================================
+
+void IREthernetClass::handleFrameDuringSend(IRFrame& frame) {
+    // Si la cola está llena no se acepta (ni se envía ACK): el emisor reintentará
+    if (_rxCount >= IRETH_RX_QUEUE_LEN) {
+        Serial.println(F("[IRETH] Cola RX llena, trama ignorada (sin ACK)"));
+        return;
+    }
+    if (!acceptFrame(frame)) {
+        return;
+    }
+    _rxQueue[(_rxHead + _rxCount) % IRETH_RX_QUEUE_LEN] = frame;
+    _rxCount++;
+    Serial.print(F("[IRETH] Trama recibida durante TX encolada ("));
+    Serial.print(_rxCount);
+    Serial.println(F(" en cola)"));
+}
+
+bool IREthernetClass::dequeueFrame(IRFrame& frame) {
+    if (_rxCount == 0) {
+        return false;
+    }
+    frame = _rxQueue[_rxHead];
+    _rxHead = (_rxHead + 1) % IRETH_RX_QUEUE_LEN;
+    _rxCount--;
     return true;
 }
 
@@ -339,13 +430,18 @@ void IREthernetClass::sendAck(uint8_t dst, uint8_t seq) {
 // Espera de ACK
 // ============================================================
 
-bool IREthernetClass::waitForAck(uint8_t seq, uint16_t timeoutMs) {
+bool IREthernetClass::waitForAck(uint8_t from, uint8_t seq, uint16_t timeoutMs) {
     unsigned long start = millis();
 
-    while (millis() - start < timeoutMs) {
+    while (true) {
+        unsigned long elapsed = millis() - start;
+        if (elapsed >= timeoutMs) {
+            break;
+        }
+
         // Esperar un preamble IREthernet
         uint8_t addr, cmd;
-        if (!recvNECPacket(addr, cmd, timeoutMs - (uint16_t)(millis() - start))) {
+        if (!recvNECPacket(addr, cmd, (uint16_t)(timeoutMs - elapsed))) {
             break;
         }
         if (addr != IRETH_PREAMBLE_ADDR || cmd != IRETH_PREAMBLE_CMD) {
@@ -356,21 +452,28 @@ bool IREthernetClass::waitForAck(uint8_t seq, uint16_t timeoutMs) {
 
         // Recibir el cuerpo del frame
         IRFrame response;
-        if (!receiveFrameBody(response, 1000)) {
+        if (!receiveFrameBody(response, IRETH_PKT_TIMEOUT_MS)) {
             Serial.println(F("[DEBUG TX] Fallo recibir cuerpo de respuesta ACK"));
             continue;
         }
 
-        // Verificar que es el ACK que esperamos
+        // Verificar que es el ACK que esperamos. El origen también se valida porque
+        // la secuencia es por destino: otro nodo podría confirmar un SEQ igual.
         if (response.type == IRETH_TYPE_ACK &&
             response.dst  == myAddress &&
+            response.src  == from &&
             response.seq  == (seq & 0x0F)) {
             return true;
+        } else if (response.type == IRETH_TYPE_DATA) {
+            // Otro nodo transmitió datos mientras esperábamos: no descartarlos
+            handleFrameDuringSend(response);
         } else {
             Serial.print(F("[DEBUG TX] Frame recibido no coincide: type="));
             Serial.print(response.type);
             Serial.print(F(" dst=0x"));
             Serial.print(response.dst, HEX);
+            Serial.print(F(" src=0x"));
+            Serial.print(response.src, HEX);
             Serial.print(F(" seq="));
             Serial.println(response.seq);
         }
@@ -379,60 +482,164 @@ bool IREthernetClass::waitForAck(uint8_t seq, uint16_t timeoutMs) {
 }
 
 // ============================================================
+// Carrier sense + backoff
+// ============================================================
+
+void IREthernetClass::listenFor(uint16_t ms) {
+    // Como delay(), pero atendiendo el canal: las tramas que lleguen se reciben y encolan
+    unsigned long start = millis();
+    while (millis() - start < ms) {
+        isMediumBusy((uint16_t)(ms - (millis() - start)));
+    }
+}
+
+void IREthernetClass::deferBackoff() {
+    // Backoff aleatorio tras diferir (NAV o canal ocupado): si varios nodos esperaban
+    // el mismo fin de transmisión, así no arrancan todos juntos al terminar el DIFS
+    uint16_t backoff = (uint16_t)random(0, _cw) * IRETH_SLOT_MS;
+    Serial.print(F("[IRETH] Backoff "));
+    Serial.print(backoff);
+    Serial.print(F(" ms (CW="));
+    Serial.print(_cw);
+    Serial.println(F(")"));
+    listenFor(backoff);
+}
+
+bool IREthernetClass::channelClear() {
+    // Esperar a que el canal quede libre. Diferir no cuenta como intento de transmisión
+    // (los reintentos de send() son solo para tramas sin ACK); se acota con MAX_DEFER.
+    for (uint8_t defer = 0; defer < IRETH_MAX_DEFER; defer++) {
+
+        // --- Carrier sense virtual: respetar el NAV ---
+        if (_navActive) {
+            long remaining = (long)(_navUntil - millis());
+            if (remaining > 0) {
+                Serial.print(F("[IRETH] NAV activo, esperando "));
+                Serial.print(remaining);
+                Serial.println(F(" ms"));
+                stats.deferrals++;
+                listenFor((uint16_t)remaining);  // puede renovar el NAV si se oye otro DATA
+                deferBackoff();
+                continue;  // volver a verificar NAV y escuchar DIFS
+            }
+            _navActive = false;
+        }
+
+        // --- Carrier sense físico: escuchar DIFS ms ---
+        if (!isMediumBusy(IRETH_DIFS_MS)) {
+            return true;
+        }
+
+        Serial.println(F("[IRETH] Canal ocupado"));
+        stats.deferrals++;
+        deferBackoff();
+    }
+
+    Serial.println(F("[IRETH] ERROR: canal ocupado demasiado tiempo"));
+    return false;
+}
+
+// ============================================================
+// Broadcast — sin ACK, con repetición
+// ============================================================
+
+bool IREthernetClass::sendBroadcast(const IRFrame& frame) {
+    uint8_t copies = 0;
+
+    // Sin ACK no hay retransmisión: se envían varias copias con el mismo SEQ
+    // y cada receptor se queda con la primera que le llegue
+    while (copies < IRETH_BCAST_REPEAT) {
+        if (!channelClear()) {
+            break;
+        }
+
+        Serial.print(F("[IRETH] TX: dst=0xF seq="));
+        Serial.print(frame.seq);
+        Serial.print(F(" len="));
+        Serial.print(frame.len);
+        Serial.print(F(" copia="));
+        Serial.print(copies + 1);
+        Serial.print('/');
+        Serial.println(IRETH_BCAST_REPEAT);
+
+        sendFrame(frame);
+        stats.txFrames++;
+        copies++;
+        _cw = IRETH_CW_MIN;
+    }
+
+    if (copies == 0) {
+        Serial.println(F("[IRETH] ERROR: canal ocupado, broadcast no enviado"));
+        stats.txFail++;
+        return false;
+    }
+    Serial.print(F("[IRETH] Broadcast enviado ("));
+    Serial.print(copies);
+    Serial.print('/');
+    Serial.print(IRETH_BCAST_REPEAT);
+    Serial.println(F(" copias)"));
+    stats.txOk++;
+    if (!(frame.flags & IRETH_FLAG_MORE)) yieldChannel();
+    return true;
+}
+
+// ============================================================
 // send() — CSMA/CA con backoff exponencial
 // ============================================================
 
-bool IREthernetClass::send(uint8_t dst, uint8_t* data, uint8_t len) {
+void IREthernetClass::yieldChannel() {
+    // Mensaje terminado: ceder el canal un rato antes de la próxima trama propia
+    _navUntil  = millis() + IRETH_YIELD_MS;
+    _navActive = true;
+}
+
+bool IREthernetClass::send(uint8_t dst, uint8_t* data, uint8_t len, bool moreFrags) {
+    dst &= 0x0F;
     _cw = IRETH_CW_MIN;
+
+    // El SEQ se consume siempre, haya éxito o no: si la trama llegó pero se perdieron
+    // todos los ACK, repetirlo haría que el receptor descarte la próxima trama como duplicada
+    uint8_t seq = _seqTo[dst] & 0x0F;
+    _seqTo[dst]++;
+
+    IRFrame frame;
+    buildFrame(frame, dst, IRETH_TYPE_DATA, seq, data, len);
+    if (moreFrags) {
+        frame.flags |= IRETH_FLAG_MORE;
+        frame.checksum = computeChecksum(frame);
+    }
+
+    // --- Broadcast: no necesita ACK ---
+    if (dst == IRETH_ADDR_BROADCAST) {
+        return sendBroadcast(frame);
+    }
 
     for (uint8_t retry = 0; retry < IRETH_MAX_RETRY; retry++) {
 
-        // --- Carrier Sense: escuchar DIFS ms ---
-        if (isMediumBusy(IRETH_DIFS_MS)) {
-            // Canal ocupado → backoff aleatorio
-            uint16_t slots   = (uint16_t)random(0, _cw);
-            uint16_t backoff = slots * IRETH_SLOT_MS;
-
-            Serial.print(F("[IRETH] Canal ocupado. Backoff "));
-            Serial.print(backoff);
-            Serial.print(F(" ms (CW="));
-            Serial.print(_cw);
-            Serial.println(F(")"));
-
-            delay(backoff);
-
-            // Doblar CW (Binary Exponential Backoff)
-            if (_cw < IRETH_CW_MAX) _cw *= 2;
-            continue; // volver a escuchar
+        if (!channelClear()) {
+            stats.txFail++;
+            return false;
         }
 
-        // --- Canal libre: construir y enviar trama ---
-        IRFrame frame;
-        buildFrame(frame, dst, IRETH_TYPE_DATA, _seq & 0x0F, data, len);
-
+        // --- Canal libre: enviar trama ---
         Serial.print(F("[IRETH] TX: dst=0x"));
         Serial.print(dst, HEX);
         Serial.print(F(" seq="));
-        Serial.print(_seq & 0x0F);
+        Serial.print(seq);
         Serial.print(F(" len="));
         Serial.print(len);
         Serial.print(F(" intento="));
         Serial.println(retry + 1);
 
         sendFrame(frame);
-
-        // --- Broadcast: no necesita ACK ---
-        if (dst == IRETH_ADDR_BROADCAST) {
-            _seq++;
-            _cw = IRETH_CW_MIN;
-            Serial.println(F("[IRETH] Broadcast enviado OK"));
-            return true;
-        }
+        stats.txFrames++;
+        if (retry > 0) stats.txRetries++;
 
         // --- Esperar ACK ---
-        if (waitForAck(_seq & 0x0F, IRETH_ACK_TIMEOUT_MS)) {
+        if (waitForAck(dst, seq, IRETH_ACK_TIMEOUT_MS)) {
             Serial.println(F("[IRETH] ACK recibido. TX exitoso"));
-            _seq++;
+            stats.txOk++;
+            if (!moreFrags) yieldChannel();
             _cw = IRETH_CW_MIN;
             return true;
         }
@@ -441,8 +648,37 @@ bool IREthernetClass::send(uint8_t dst, uint8_t* data, uint8_t len) {
         Serial.print(F("[IRETH] Sin ACK (timeout). Reintento "));
         Serial.println(retry + 1);
         if (_cw < IRETH_CW_MAX) _cw *= 2;
+
+        // Backoff aleatorio antes de reintentar: sin él, dos nodos que colisionaron
+        // reintentan con el mismo período (trama + ACK timeout) y vuelven a chocar siempre
+        uint16_t backoff = (uint16_t)random(0, _cw) * IRETH_SLOT_MS;
+        Serial.print(F("[IRETH] Backoff tras fallo "));
+        Serial.print(backoff);
+        Serial.print(F(" ms (CW="));
+        Serial.print(_cw);
+        Serial.println(F(")"));
+        listenFor(backoff);
     }
 
     Serial.println(F("[IRETH] ERROR: Max reintentos alcanzados. TX fallido"));
+    stats.txFail++;
     return false;
+}
+
+// ============================================================
+// Estadísticas
+// ============================================================
+
+void IREthernetClass::printStats() {
+    // Una sola línea con formato clave=valor para poder procesarla desde la PC
+    Serial.print(F("[STATS] addr=0x"));  Serial.print(myAddress, HEX);
+    Serial.print(F(" txFrames="));  Serial.print(stats.txFrames);
+    Serial.print(F(" txRetries=")); Serial.print(stats.txRetries);
+    Serial.print(F(" txOk="));      Serial.print(stats.txOk);
+    Serial.print(F(" txFail="));    Serial.print(stats.txFail);
+    Serial.print(F(" deferrals=")); Serial.print(stats.deferrals);
+    Serial.print(F(" rxData="));    Serial.print(stats.rxData);
+    Serial.print(F(" rxDup="));     Serial.print(stats.rxDup);
+    Serial.print(F(" rxErrors="));  Serial.print(stats.rxErrors);
+    Serial.print(F(" rxOthers="));  Serial.println(stats.rxOthers);
 }

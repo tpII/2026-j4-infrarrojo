@@ -94,13 +94,19 @@ B  → broadcast a todos
 2  → unicast a nodo 0x2
 3  → unicast a nodo 0x3
 A  → ráfaga de 3 frames (genera colisiones)
+M <txt>   → setear un string a enviar (hasta 96 bytes, se fragmenta)
+C         → borrar el string (vuelve al modo contador)
+T <d> <n> → prueba: n mensajes a d (1/2/3/B), con resumen de entregas y goodput
+S         → estadísticas del enlace y de la aplicación
+R         → resetear estadísticas
 ?  → menú
 ```
 
 ### 5. Qué observar en el log
 
 ```
-[IRETH] Canal ocupado. Backoff 200 ms (CW=4)   ← CSMA/CA en acción
+[IRETH] Canal ocupado
+[IRETH] Backoff 200 ms (CW=2)                   ← CSMA/CA en acción
 [IRETH] TX: dst=0x2 seq=3 len=2 intento=1
 [IRETH] ACK recibido. TX exitoso
 [APP]   RX ← src=0x1 seq=3 len=2 cmd=0x03 data=0x05
@@ -114,7 +120,9 @@ A  → ráfaga de 3 frames (genera colisiones)
 |-----------|-----------|
 | [`docs/bitacora.md`](docs/bitacora.md) | **Bitácora técnica:** problemas de hardware/software, Timer2, polaridad, AGC y análisis de logs |
 | [`docs/hardware.md`](docs/hardware.md) | Conexiones físicas, pines y truco de 3 pines sin jumpers |
-| [`docs/protocol.md`](docs/protocol.md) | Trama, CSMA/CA, parámetros, comparativa con Ethernet |
+| [`docs/protocol.md`](docs/protocol.md) | Trama, CSMA/CA (backoff, NAV, More Fragments), parámetros, comparativa con Ethernet |
+| [`docs/plan_pruebas.md`](docs/plan_pruebas.md) | Métricas y escenarios de prueba en entornos no ideales |
+| [`docs/registro_flasheo.md`](docs/registro_flasheo.md) | Registro de backups y flasheos de los nodos, con procedimiento para la ESP32 |
 | [`docs/arduino_ide_macos.md`](docs/arduino_ide_macos.md) | Setup macOS + 3 MCUs simultáneos |
 | [`docs/red_auxiliar.md`](docs/red_auxiliar.md) | Red I2C de medición (para etapa siguiente) |
 

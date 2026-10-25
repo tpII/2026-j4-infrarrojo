@@ -1,0 +1,287 @@
+    0.03 [A] <<abierto COM10>>
+    0.06 [B] <<abierto COM5>>
+    0.09 [C] <<abierto COM13>>
+    1.62 [B] ============================
+    1.62 [B]   IREthernet — Nodo 0x2     
+    1.62 [B] ============================
+    1.62 [B] [IRETH] Iniciado. addr=0x2 sendPin=3 recvPin=8
+    1.62 [B] 
+    1.62 [B] === IREthernet Nodo 0x2 ===
+    1.62 [B]   B       → broadcast
+    1.62 [B]   1       → unicast a 0x1
+    1.62 [B]   3       → unicast a 0x3
+    1.64 [B]   A       → ráfaga (fuerza colisiones)
+    1.64 [B]   M <txt> → setear mensaje (ej: M HOLA DESDE NODO 2)
+    1.64 [B]   C       → borrar mensaje (vuelve a contador)
+    1.64 [B]   T <d> <n> → prueba: n mensajes a d (1/2/3/B), X aborta
+    1.64 [B]   S       → estadísticas
+    1.71 [A] ============================
+    1.71 [A]   IREthernet — Nodo 0x1     
+    1.71 [A] ============================
+    1.71 [A] [IRETH] Iniciado. addr=0x1 sendPin=3 recvPin=8
+    1.71 [A] 
+    1.71 [A] === IREthernet Nodo 0x1 ===
+    1.71 [A]   B       → broadcast
+    1.71 [A]   2       → unicast a 0x2
+    1.71 [A]   3       → unicast a 0x3
+    1.74 [A]   A       → ráfaga (fuerza colisiones)
+    1.74 [A]   M <txt> → setear mensaje (ej: M HOLA MUNDO)
+    1.74 [A]   C       → borrar mensaje (vuelve a contador)
+    1.74 [A]   T <d> <n> → prueba: n mensajes a d (1/2/3/B), X aborta
+    1.74 [A]   S       → estadísticas
+    1.75 [B]   R       → resetear estadísticas
+    1.75 [B]   ?       → este menú
+    1.75 [B]   [Mensaje activo]: ninguno (modo contador)
+    1.75 [B] ===========================
+    1.84 [A]   R       → resetear estadísticas
+    1.84 [A]   ?       → este menú
+    1.84 [A]   [Mensaje activo]: ninguno (modo contador)
+    1.84 [A] ===========================
+    7.11 [C] >>> S
+   27.39 [A] >>> R
+   27.39 [B] >>> M Mensaje del nodo B
+   27.39 [C] >>> M Texto desde la ESP32
+   27.39 [B] >>> T 1 5
+   27.39 [C] >>> T 1 5
+   27.43 [A] [APP] Estadísticas reseteadas
+   27.43 [B] [APP] Mensaje seteado: "Mensaje del nodo B" (18 bytes)
+   27.43 [B] [TEST] inicio dst=0x1 n=5 bytes/msg=18
+   27.43 [B] [APP-TX] Iniciando envío de string (18 bytes, msg=0) a dst=0x1
+   27.43 [B] [APP-TX] Fragmento 0 (6 bytes) [CONT]: "Mensaj"
+   27.64 [B] [IRETH] TX: dst=0x1 seq=10 len=8 intento=1
+   27.84 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   29.06 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=10 len=8
+   29.18 [A] [IRETH] Enviando ACK seq=10 a dst=0x2
+   29.29 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   29.83 [B] [IRETH] ACK recibido. TX exitoso
+   29.83 [B] [APP-TX] Fragmento 1 (6 bytes) [CONT]: "e del "
+   29.83 [A] [APP] RX ← src=0x2 seq=10 len=8 HEX: 40 00 4D 65 6E 73 61 6A 
+   29.83 [A]    [Fragmento 0 de msg=0 acumulado: 6 bytes]
+   30.05 [B] [IRETH] TX: dst=0x1 seq=11 len=8 intento=1
+   30.27 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   31.44 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=11 len=8
+   31.55 [A] [IRETH] Enviando ACK seq=11 a dst=0x2
+   31.76 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   32.19 [B] [IRETH] ACK recibido. TX exitoso
+   32.29 [B] [APP-TX] Fragmento 2 (6 bytes) [END]: "nodo B"
+   32.29 [A] [APP] RX ← src=0x2 seq=11 len=8 HEX: 40 01 65 20 64 65 6C 20 
+   32.29 [A]    [Fragmento 1 de msg=0 acumulado: 12 bytes]
+   32.51 [B] [IRETH] TX: dst=0x1 seq=12 len=8 intento=1
+   32.61 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   33.81 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=12 len=8
+   34.02 [A] [IRETH] Enviando ACK seq=12 a dst=0x2
+   34.14 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   34.62 [A] [APP] RX ← src=0x2 seq=12 len=8 HEX: 41 02 6E 6F 64 6F 20 42 
+   34.62 [A] ---------------------------------------------
+   34.62 [A] 📩 [MENSAJE REENSAMBLADO] De nodo 0x2 (18 bytes, msg=0):
+   34.62 [A]    HEX:   4D 65 6E 73 61 6A 65 20 64 65 6C 20 6E 6F 64 6F 20 42 
+   34.70 [B] [IRETH] ACK recibido. TX exitoso
+   34.70 [B] [APP-TX] ✅ String completo enviado y confirmado!
+   34.70 [B] [APP-TX] Iniciando envío de string (18 bytes, msg=1) a dst=0x1
+   34.70 [B] [APP-TX] Fragmento 0 (6 bytes) [CONT]: "Mensaj"
+   34.70 [B] [IRETH] NAV activo, esperando 989 ms
+   34.73 [A]    ASCII: "Mensaje del nodo B"
+   34.73 [A] ---------------------------------------------
+   35.69 [B] [IRETH] Backoff 0 ms (CW=2)
+   35.90 [B] [IRETH] TX: dst=0x1 seq=13 len=8 intento=1
+   36.01 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   37.21 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=13 len=8
+   37.32 [A] [IRETH] Enviando ACK seq=13 a dst=0x2
+   37.53 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   37.96 [B] [IRETH] ACK recibido. TX exitoso
+   38.06 [A] [APP] RX ← src=0x2 seq=13 len=8 HEX: 40 10 4D 65 6E 73 61 6A 
+   38.06 [A]    [Fragmento 0 de msg=1 acumulado: 6 bytes]
+   38.06 [B] [APP-TX] Fragmento 1 (6 bytes) [CONT]: "e del "
+   38.29 [B] [IRETH] TX: dst=0x1 seq=14 len=8 intento=1
+   38.41 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   39.58 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=14 len=8
+   39.69 [A] [IRETH] Enviando ACK seq=14 a dst=0x2
+   39.90 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   40.45 [A] [APP] RX ← src=0x2 seq=14 len=8 HEX: 40 11 65 20 64 65 6C 20 
+   40.45 [A]    [Fragmento 1 de msg=1 acumulado: 12 bytes]
+   40.45 [B] [IRETH] ACK recibido. TX exitoso
+   40.45 [B] [APP-TX] Fragmento 2 (6 bytes) [END]: "nodo B"
+   40.66 [B] [IRETH] TX: dst=0x1 seq=15 len=8 intento=1
+   40.88 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   42.05 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=15 len=8
+   42.16 [A] [IRETH] Enviando ACK seq=15 a dst=0x2
+   42.37 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   42.78 [B] [IRETH] ACK recibido. TX exitoso
+   42.78 [B] [APP-TX] ✅ String completo enviado y confirmado!
+   42.81 [A] [APP] RX ← src=0x2 seq=15 len=8 HEX: 41 12 6E 6F 64 6F 20 42 
+   42.81 [A] ---------------------------------------------
+   42.81 [A] 📩 [MENSAJE REENSAMBLADO] De nodo 0x2 (18 bytes, msg=1):
+   42.81 [A]    HEX:   4D 65 6E 73 61 6A 65 20 64 65 6C 20 6E 6F 64 6F 20 42 
+   42.89 [B] [APP-TX] Iniciando envío de string (18 bytes, msg=2) a dst=0x1
+   42.89 [B] [APP-TX] Fragmento 0 (6 bytes) [CONT]: "Mensaj"
+   42.89 [B] [IRETH] NAV activo, esperando 989 ms
+   42.92 [A]    ASCII: "Mensaje del nodo B"
+   42.92 [A] ---------------------------------------------
+   43.84 [B] [IRETH] Backoff 200 ms (CW=2)
+   44.25 [B] [IRETH] TX: dst=0x1 seq=0 len=8 intento=1
+   44.45 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   45.64 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=0 len=8
+   45.74 [A] [IRETH] Enviando ACK seq=0 a dst=0x2
+   45.89 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   46.39 [A] [APP] RX ← src=0x2 seq=0 len=8 HEX: 40 20 4D 65 6E 73 61 6A 
+   46.40 [A]    [Fragmento 0 de msg=2 acumulado: 6 bytes]
+   46.44 [B] [IRETH] ACK recibido. TX exitoso
+   46.44 [B] [APP-TX] Fragmento 1 (6 bytes) [CONT]: "e del "
+   46.65 [B] [IRETH] TX: dst=0x1 seq=1 len=8 intento=1
+   46.84 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   47.98 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=1 len=8
+   48.09 [A] [IRETH] Enviando ACK seq=1 a dst=0x2
+   48.25 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   48.77 [B] [IRETH] ACK recibido. TX exitoso
+   48.83 [A] [APP] RX ← src=0x2 seq=1 len=8 HEX: 40 21 65 20 64 65 6C 20 
+   48.83 [A]    [Fragmento 1 de msg=2 acumulado: 12 bytes]
+   48.88 [B] [APP-TX] Fragmento 2 (6 bytes) [END]: "nodo B"
+   49.09 [B] [IRETH] TX: dst=0x1 seq=2 len=8 intento=1
+   49.24 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   50.42 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=2 len=8
+   50.53 [A] [IRETH] Enviando ACK seq=2 a dst=0x2
+   50.72 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   51.19 [A] [APP] RX ← src=0x2 seq=2 len=8 HEX: 41 22 6E 6F 64 6F 20 42 
+   51.19 [A] ---------------------------------------------
+   51.19 [A] 📩 [MENSAJE REENSAMBLADO] De nodo 0x2 (18 bytes, msg=2):
+   51.19 [A]    HEX:   4D 65 6E 73 61 6A 65 20 64 65 6C 20 6E 6F 64 6F 20 42 
+   51.26 [B] [IRETH] ACK recibido. TX exitoso
+   51.26 [B] [APP-TX] ✅ String completo enviado y confirmado!
+   51.26 [B] [APP-TX] Iniciando envío de string (18 bytes, msg=3) a dst=0x1
+   51.26 [B] [APP-TX] Fragmento 0 (6 bytes) [CONT]: "Mensaj"
+   51.26 [B] [IRETH] NAV activo, esperando 989 ms
+   51.29 [A]    ASCII: "Mensaje del nodo B"
+   51.29 [A] ---------------------------------------------
+   52.22 [B] [IRETH] Backoff 0 ms (CW=2)
+   52.43 [B] [IRETH] TX: dst=0x1 seq=3 len=8 intento=1
+   52.58 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   53.76 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=3 len=8
+   53.86 [A] [IRETH] Enviando ACK seq=3 a dst=0x2
+   54.03 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   54.58 [B] [IRETH] ACK recibido. TX exitoso
+   54.60 [A] [APP] RX ← src=0x2 seq=3 len=8 HEX: 40 30 4D 65 6E 73 61 6A 
+   54.60 [A]    [Fragmento 0 de msg=3 acumulado: 6 bytes]
+   54.68 [B] [APP-TX] Fragmento 1 (6 bytes) [CONT]: "e del "
+   54.79 [B] [IRETH] TX: dst=0x1 seq=4 len=8 intento=1
+   55.01 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   56.20 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=4 len=8
+   56.30 [A] [IRETH] Enviando ACK seq=4 a dst=0x2
+   56.50 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   56.98 [A] [APP] RX ← src=0x2 seq=4 len=8 HEX: 40 31 65 20 64 65 6C 20 
+   56.98 [A]    [Fragmento 1 de msg=3 acumulado: 12 bytes]
+   57.03 [B] [IRETH] ACK recibido. TX exitoso
+   57.03 [B] [APP-TX] Fragmento 2 (6 bytes) [END]: "nodo B"
+   57.24 [B] [IRETH] TX: dst=0x1 seq=5 len=8 intento=1
+   57.40 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   58.56 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=5 len=8
+   58.67 [A] [IRETH] Enviando ACK seq=5 a dst=0x2
+   58.94 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   59.38 [A] [APP] RX ← src=0x2 seq=5 len=8 HEX: 41 32 6E 6F 64 6F 20 42 
+   59.38 [A] ---------------------------------------------
+   59.38 [A] 📩 [MENSAJE REENSAMBLADO] De nodo 0x2 (18 bytes, msg=3):
+   59.38 [A]    HEX:   4D 65 6E 73 61 6A 65 20 64 65 6C 20 6E 6F 64 6F 20 42 
+   59.38 [B] [IRETH] ACK recibido. TX exitoso
+   59.38 [B] [APP-TX] ✅ String completo enviado y confirmado!
+   59.38 [B] [APP-TX] Iniciando envío de string (18 bytes, msg=4) a dst=0x1
+   59.38 [B] [APP-TX] Fragmento 0 (6 bytes) [CONT]: "Mensaj"
+   59.38 [B] [IRETH] NAV activo, esperando 989 ms
+   59.48 [A]    ASCII: "Mensaje del nodo B"
+   59.48 [A] ---------------------------------------------
+   60.36 [B] [IRETH] Backoff 200 ms (CW=2)
+   60.81 [B] [IRETH] TX: dst=0x1 seq=6 len=8 intento=1
+   61.03 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   62.11 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=6 len=8
+   62.32 [A] [IRETH] Enviando ACK seq=6 a dst=0x2
+   62.42 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   62.96 [B] [IRETH] ACK recibido. TX exitoso
+   62.96 [B] [APP-TX] Fragmento 1 (6 bytes) [CONT]: "e del "
+   62.96 [A] [APP] RX ← src=0x2 seq=6 len=8 HEX: 40 40 4D 65 6E 73 61 6A 
+   62.96 [A]    [Fragmento 0 de msg=4 acumulado: 6 bytes]
+   63.18 [B] [IRETH] TX: dst=0x1 seq=7 len=8 intento=1
+   63.40 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   64.59 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=7 len=8
+   64.70 [A] [IRETH] Enviando ACK seq=7 a dst=0x2
+   64.82 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   65.37 [A] [APP] RX ← src=0x2 seq=7 len=8 HEX: 40 41 65 20 64 65 6C 20 
+   65.37 [A]    [Fragmento 1 de msg=4 acumulado: 12 bytes]
+   65.37 [B] [IRETH] ACK recibido. TX exitoso
+   65.37 [B] [APP-TX] Fragmento 2 (6 bytes) [END]: "nodo B"
+   65.58 [B] [IRETH] TX: dst=0x1 seq=8 len=8 intento=1
+   65.80 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+   67.01 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=8 len=8
+   67.11 [A] [IRETH] Enviando ACK seq=8 a dst=0x2
+   67.33 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+   67.74 [B] [IRETH] ACK recibido. TX exitoso
+   67.74 [B] [APP-TX] ✅ String completo enviado y confirmado!
+   67.74 [B] [TEST] fin dst=0x1 enviados=5 ok=5 ms=40327 goodput_Bps=2.23
+   67.74 [A] [APP] RX ← src=0x2 seq=8 len=8 HEX: 41 42 6E 6F 64 6F 20 42 
+   67.74 [A] ---------------------------------------------
+   67.85 [B] [STATS] addr=0x2 txFrames=15 txRetries=0 txOk=15 txFail=0 deferrals=4 rxData=0 rxDup=0 rxErrors=0 rxOthers=0
+   67.85 [B] [APPSTATS] msgsOk=0 msgsDropped=0 dataRx=0
+   67.85 [A] 📩 [MENSAJE REENSAMBLADO] De nodo 0x2 (18 bytes, msg=4):
+   67.85 [A]    HEX:   4D 65 6E 73 61 6A 65 20 64 65 6C 20 6E 6F 64 6F 20 42 
+   67.85 [A]    ASCII: "Mensaje del nodo B"
+   67.85 [A] ---------------------------------------------
+  587.70 [A] >>> S
+  587.81 [A] [STATS] addr=0x1 txFrames=0 txRetries=0 txOk=0 txFail=0 deferrals=0 rxData=15 rxDup=0 rxErrors=0 rxOthers=0
+  587.81 [A] [APPSTATS] msgsOk=5 msgsDropped=0 dataRx=0
+  590.62 [B] [DEBUG RX] proto=19 raw=0xFD020707 addr=0x7 cmd=0x2
+  590.62 [A] [DEBUG RX] proto=0 raw=0x22AE7A29 addr=0x0 cmd=0x0
+  590.62 [A] [DEBUG RX] proto=0 raw=0x0 addr=0x0 cmd=0x0
+  590.62 [A] [DEBUG RX] proto=0 raw=0x0 addr=0x0 cmd=0x0
+  590.72 [B] [DEBUG RX] proto=19 raw=0xFD020707 addr=0x7 cmd=0x2
+  590.72 [A] [DEBUG RX] proto=0 raw=0x0 addr=0x0 cmd=0x0
+  590.72 [A] [DEBUG RX] proto=0 raw=0x0 addr=0x0 cmd=0x0
+  590.83 [A] [DEBUG RX] proto=0 raw=0x0 addr=0x0 cmd=0x0
+  590.83 [A] [DEBUG RX] proto=0 raw=0x24AE7D4F addr=0x0 cmd=0x0
+  590.83 [B] [DEBUG RX] proto=19 raw=0xFD020707 addr=0x7 cmd=0x2
+  631.31 [B] [DEBUG RX] proto=19 raw=0xEF100707 addr=0x7 cmd=0x10
+  633.87 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  633.99 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  634.65 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  634.76 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  635.54 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  635.66 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  635.77 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  636.21 [B] [DEBUG RX] proto=19 raw=0xEF100707 addr=0x7 cmd=0x10
+  636.32 [B] [DEBUG RX] proto=19 raw=0xEF100707 addr=0x7 cmd=0x10
+  637.43 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  637.54 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  638.43 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  638.54 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  638.65 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  639.21 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  639.32 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  640.77 [B] [DEBUG RX] proto=19 raw=0xEF100707 addr=0x7 cmd=0x10
+  640.88 [B] [DEBUG RX] proto=19 raw=0xEF100707 addr=0x7 cmd=0x10
+  641.87 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  641.98 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  642.97 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  643.08 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  643.20 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  644.42 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  644.53 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  645.41 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  645.52 [B] [DEBUG RX] proto=19 raw=0xED120707 addr=0x7 cmd=0x12
+  646.18 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  646.29 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  647.29 [B] [DEBUG RX] proto=19 raw=0xEF100707 addr=0x7 cmd=0x10
+  647.40 [B] [DEBUG RX] proto=19 raw=0xEF100707 addr=0x7 cmd=0x10
+  648.18 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  648.29 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  648.40 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  648.95 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  649.06 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  649.17 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  650.72 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  650.83 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  650.94 [A] [DEBUG RX] proto=0 raw=0x0 addr=0x0 cmd=0x0
+  650.94 [B] [DEBUG RX] proto=0 raw=0xB0835BE8 addr=0x0 cmd=0x0
+  651.05 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  651.94 [A] [DEBUG RX] proto=0 raw=0x0 addr=0x0 cmd=0x0
+  651.94 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  652.05 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  652.27 [B] [DEBUG RX] proto=0 raw=0x2F1572A4 addr=0x0 cmd=0x0
+  652.38 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  652.50 [B] [DEBUG RX] proto=19 raw=0xF8070707 addr=0x7 cmd=0x7
+  656.05 [-] <<monitor detenido>>

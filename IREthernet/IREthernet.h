@@ -43,6 +43,9 @@
 #define IRETH_TYPE_NAK     0x2   ///< Error en recepción
 #define IRETH_TYPE_BEACON  0x3   ///< Anuncio de presencia (futuro)
 
+/** Bits del campo FLAGS */
+#define IRETH_FLAG_MORE    0x01  ///< More Fragments: el emisor sigue con otra trama del mismo mensaje
+
 /** Dirección especial de broadcast (todos los nodos) */
 #define IRETH_ADDR_BROADCAST  0xF
 
@@ -59,8 +62,12 @@
 /** DIFS: período de escucha antes de transmitir (ms) */
 #define IRETH_DIFS_MS         200
 
-/** Slot time: unidad de backoff (ms) */
-#define IRETH_SLOT_MS         100
+/**
+ * Slot time: unidad de backoff (ms). Debe superar el tiempo que tarda un nodo en
+ * detectar una transmisión ajena (~170 ms: 100 ms de pausa inicial en sendFrame +
+ * 67 ms del paquete NEC de preamble); si no, dos nodos en slots contiguos colisionan.
+ */
+#define IRETH_SLOT_MS         200
 
 /** Contention Window mínima (slots) */
 #define IRETH_CW_MIN          2
@@ -76,6 +83,43 @@
 
 /** Gap entre paquetes NEC dentro de una trama (ms) */
 #define IRETH_INTER_PKT_MS    100
+
+/**
+ * Timeout de espera de cada paquete NEC dentro de una trama (ms). Los paquetes llegan
+ * cada ~170 ms (67 ms de NEC + INTER_PKT); si falta uno, la trama se abandona rápido
+ * para no tomar el preamble de la trama siguiente como parte de la rota.
+ */
+#define IRETH_PKT_TIMEOUT_MS  400
+
+/**
+ * NAV (carrier sense virtual): tras escuchar un DATA unicast dirigido a otro nodo, el
+ * canal se considera ocupado durante este tiempo para no pisar el ACK del destino
+ * (SIFS 120 + pausa 100 + 4 paquetes NEC con sus gaps ≈ 790 ms, más margen).
+ */
+#define IRETH_NAV_MS          1000
+
+/**
+ * NAV si la trama trae IRETH_FLAG_MORE: se suman ~400 ms para que el próximo fragmento
+ * del emisor se escuche antes de que termine el DIFS de quien espera, y así el mensaje
+ * fragmentado se complete sin colisiones (como las ráfagas de fragmentos de 802.11).
+ */
+#define IRETH_NAV_MORE_MS     1400
+
+/**
+ * Al terminar un mensaje (trama sin IRETH_FLAG_MORE) el emisor espera este tiempo antes
+ * de su próxima trama, para que un nodo que estaba esperando pueda tomar el canal.
+ * Sin esto, un emisor con tráfico continuo deja sin acceso a los demás (starvation).
+ */
+#define IRETH_YIELD_MS        1000
+
+/** Máximas esperas por canal ocupado/NAV antes de abandonar (no cuentan como reintentos) */
+#define IRETH_MAX_DEFER       10
+
+/** Copias de cada trama broadcast (no hay ACK; los receptores descartan las repetidas) */
+#define IRETH_BCAST_REPEAT    3
+
+/** Tramas que se pueden guardar si llegan mientras este nodo está transmitiendo */
+#define IRETH_RX_QUEUE_LEN    3
 
 // ============================================================
 // Estructura de trama
@@ -125,9 +169,10 @@ public:
      * @param dst      Dirección destino (0x1–0xE o IRETH_ADDR_BROADCAST)
      * @param data     Puntero al buffer de datos a enviar
      * @param len      Longitud del buffer (máx IRETH_MAX_PAYLOAD)
+     * @param moreFrags true si a continuación se envía otra trama del mismo mensaje
      * @return true si se envió correctamente (ACK recibido o broadcast)
      */
-    bool send(uint8_t dst, uint8_t* data, uint8_t len);
+    bool send(uint8_t dst, uint8_t* data, uint8_t len, bool moreFrags = false);
 
     /**
      * Intenta recibir una trama (no bloqueante si no hay preamble).
@@ -159,6 +204,22 @@ public:
     // ----------------------------------------------------------
 
     uint8_t myAddress;  ///< Dirección asignada a este nodo
+
+    /** Contadores para medir el desempeño del enlace (se ponen en cero con resetStats()) */
+    struct Stats {
+        uint16_t txFrames;     ///< tramas DATA emitidas (incluye reintentos y copias broadcast)
+        uint16_t txRetries;    ///< retransmisiones por falta de ACK
+        uint16_t txOk;         ///< send() exitosos (ACK recibido o broadcast emitido)
+        uint16_t txFail;       ///< send() fallidos (sin ACK tras MAX_RETRY o canal ocupado)
+        uint16_t deferrals;    ///< esperas por NAV o canal ocupado
+        uint16_t rxData;       ///< tramas DATA nuevas entregadas a la aplicación
+        uint16_t rxDup;        ///< tramas DATA duplicadas descartadas
+        uint16_t rxErrors;     ///< tramas iniciadas (preamble) que no se completaron bien
+        uint16_t rxOthers;     ///< tramas válidas dirigidas a otro nodo
+    } stats;
+
+    void resetStats() { memset(&stats, 0, sizeof(stats)); }
+    void printStats();
 
 // ============================================================
 // Módulo de Deduplicación (Stop-and-Wait ARQ)
@@ -198,9 +259,17 @@ public:
 private:
     uint8_t _sendPin;
     uint8_t _recvPin;
-    uint8_t _seq;   ///< Contador de secuencia (cicla 0–15)
+    uint8_t _seqTo[IRETH_MAX_NODES];  ///< Contador de secuencia por destino (cicla 0–15; [0xF] = broadcast)
     uint8_t _cw;    ///< Contention Window actual
-    FrameDeduplicator _deduplicator;
+    unsigned long _navUntil = 0;  ///< millis() hasta el que rige el NAV
+    bool _navActive = false;
+    FrameDeduplicator _deduplicator;       ///< Último SEQ unicast aceptado por origen
+    FrameDeduplicator _bcastDeduplicator;  ///< Último SEQ broadcast aceptado por origen
+
+    // Tramas recibidas mientras este nodo estaba dentro de send(); receive() las entrega primero
+    IRFrame _rxQueue[IRETH_RX_QUEUE_LEN];
+    uint8_t _rxHead;
+    uint8_t _rxCount;
 
     // -- Construcción y envío de tramas --
 
@@ -215,6 +284,28 @@ private:
      * Para el emisor: detiene el receptor antes de enviar y lo reinicia después.
      */
     bool sendFrame(const IRFrame& frame);
+
+    /**
+     * Carrier sense durante DIFS. Si el canal está ocupado aplica el backoff
+     * aleatorio y duplica la CW.
+     * @return true si el canal estaba libre (se puede transmitir ya)
+     */
+    bool channelClear();
+
+    /** Espera ms milisegundos sin dejar de recibir tramas (equivalente a delay()) */
+    void listenFor(uint16_t ms);
+
+    /** Backoff aleatorio de [0, CW) slots tras diferir por NAV o canal ocupado */
+    void deferBackoff();
+
+    /** Activa el NAV propio por IRETH_YIELD_MS al terminar un mensaje */
+    void yieldChannel();
+
+    /**
+     * Envía una trama broadcast IRETH_BCAST_REPEAT veces (mismo SEQ).
+     * @return true si salió al menos una copia
+     */
+    bool sendBroadcast(const IRFrame& frame);
 
     // -- Recepción --
 
@@ -237,9 +328,26 @@ private:
 
     /**
      * Espera un ACK de un nodo específico con el número de secuencia indicado.
+     * Las tramas DATA que lleguen mientras tanto se aceptan y se encolan.
+     * @param from  Nodo del que se espera el ACK (destino de la trama enviada)
      * @return true si llegó el ACK esperado dentro del timeout
      */
-    bool waitForAck(uint8_t seq, uint16_t timeoutMs);
+    bool waitForAck(uint8_t from, uint8_t seq, uint16_t timeoutMs);
+
+    /**
+     * Procesa una trama válida recién recibida: filtra por dirección, envía ACK
+     * si es DATA unicast y descarta duplicados (unicast y broadcast por separado).
+     * @return true si la trama debe entregarse a la aplicación
+     */
+    bool acceptFrame(IRFrame& frame);
+
+    /**
+     * Recibe y procesa una trama detectada mientras este nodo estaba en send()
+     * (escuchando el canal o esperando un ACK), para no perderla.
+     */
+    void handleFrameDuringSend(IRFrame& frame);
+
+    bool dequeueFrame(IRFrame& frame);
 
     // -- Checksum --
     uint8_t computeChecksum(const IRFrame& f);

@@ -35,9 +35,10 @@ librería `IRremote`.
 | Evento | Duración |
 |--------|----------|
 | Un paquete NEC completo | ~67 ms |
-| Gap entre paquetes NEC dentro de una trama | 50 ms |
-| Trama de 5 paquetes (4 bytes payload) | ~575 ms |
-| Trama ACK (3 paquetes, 0 bytes payload) | ~345 ms |
+| Gap entre paquetes NEC dentro de una trama (`INTER_PKT`) | 100 ms |
+| Separación entre inicios de paquetes consecutivos | ~170 ms |
+| Trama DATA con 8 bytes de payload (8 paquetes) | ~1,4 s (medido) |
+| Trama ACK (4 paquetes, 0 bytes de payload) | ~0,7 s |
 
 ---
 
@@ -59,7 +60,7 @@ Paquete 1: ADDR/TYPE
 
 Paquete 2: LEN/FLAGS
   addr = LEN       (longitud del payload, 0–8 bytes)
-  cmd  = FLAGS     (bits de control, reservado para futuro uso)
+  cmd  = FLAGS     (bits de control, ver "Flags")
 
 Paquetes 3..N: PAYLOAD (2 bytes por paquete)
   addr = payload[2*i]
@@ -104,11 +105,36 @@ Pkt 4: addr=0xAA^0x31^0x02^0x02^0x00^0x80^0x01 = XOR, cmd=0xEE  ← CHECKSUM/END
 | `0x2` | `NAK` | Error en recepción (checksum inválido) |
 | `0x3` | `BEACON` | Anuncio de presencia (futuro) |
 
+### Flags (8 bits)
+
+| Bit | Nombre | Significado |
+|-----|--------|-------------|
+| 0 | `MORE` (`IRETH_FLAG_MORE`) | More Fragments: el emisor sigue con otra trama del mismo mensaje. Los demás nodos extienden su NAV (ver CSMA/CA). |
+| 1–7 | — | Reservados (en 0) |
+
 ### Número de secuencia (4 bits)
 
-Rango 0–15, cicla automáticamente. En Stop-and-Wait (PoC actual) solo se usa para  
-que el ACK referencie el frame correcto. El receptor descarta frames con el mismo  
-SEQ que el último recibido (deduplicación básica).
+Rango 0–15. El emisor lleva **un contador por destino** (y uno aparte para broadcast)
+con valor inicial aleatorio, y **lo avanza en cada `send()`, haya éxito o no**. Si
+repitiera el SEQ después de un fallo (por ejemplo, porque llegó la trama pero se
+perdieron todos los ACK), el receptor descartaría la próxima trama como duplicada.
+
+El receptor guarda el último SEQ aceptado de cada origen, por separado para unicast y
+para broadcast. Una trama con el mismo SEQ es una retransmisión (o una copia de
+broadcast): recibe ACK si es unicast, pero no se entrega a la aplicación.
+
+### Capa de aplicación: fragmentación de strings
+
+Los sketches transportan strings de hasta 96 bytes partidos en fragmentos:
+
+```
+payload[0]   = 0x40 (CONT) | 0x41 (END)
+payload[1]   = (MSG_ID[3:0] << 4) | FRAG_IDX[3:0]
+payload[2..] = hasta 6 bytes de texto
+```
+
+El receptor reensambla en un buffer por nodo origen y descarta el mensaje si llega un
+fragmento fuera de secuencia, si empieza otro mensaje o si pasan 30 s sin fragmentos.
 
 ### Checksum
 
@@ -126,52 +152,67 @@ checksum = dst ^ src ^ type ^ seq ^ len ^ flags ^ payload[0] ^ ... ^ payload[n-1
 
 | Parámetro | Valor | Descripción |
 |-----------|-------|-------------|
-| `SIFS` | 50 ms | Short Inter-Frame Space: tiempo mínimo entre trama y su ACK |
+| `SIFS` | 120 ms | Short Inter-Frame Space: espera entre recibir una trama y enviar su ACK |
 | `DIFS` | 200 ms | Distributed IFS: período de escucha antes de transmitir |
-| `SLOT_TIME` | 100 ms | Unidad mínima de backoff |
+| `SLOT_TIME` | 200 ms | Unidad de backoff. Debe superar el tiempo de detección de una transmisión ajena (~170 ms). |
 | `CW_MIN` | 2 | Contention Window inicial (slots) |
 | `CW_MAX` | 16 | Contention Window máxima (slots) |
-| `MAX_RETRY` | 5 | Reintentos antes de declarar fallo |
-| `ACK_TIMEOUT` | 800 ms | Tiempo máximo de espera del ACK |
-| `INTER_PKT` | 50 ms | Gap entre paquetes NEC dentro de una trama |
+| `MAX_RETRY` | 5 | Transmisiones sin ACK antes de declarar fallo |
+| `MAX_DEFER` | 10 | Esperas por canal ocupado/NAV antes de abandonar (no cuentan como reintentos) |
+| `ACK_TIMEOUT` | 2000 ms | Tiempo máximo de espera del ACK |
+| `INTER_PKT` | 100 ms | Gap entre paquetes NEC dentro de una trama |
+| `PKT_TIMEOUT` | 400 ms | Espera máxima de cada paquete dentro de una trama ya iniciada |
+| `NAV` | 1000 ms | Abstención al escuchar un DATA unicast ajeno (cubre su ACK) |
+| `NAV_MORE` | 1400 ms | Ídem, si la trama trae `FLAG_MORE` (cubre también el inicio del fragmento siguiente) |
+| `YIELD` | 1000 ms | Espera del emisor al terminar un mensaje, para ceder el canal |
+| `BCAST_REPEAT` | 3 | Copias de cada trama broadcast |
+| `RX_QUEUE_LEN` | 3 | Tramas recibidas durante una transmisión propia que se guardan |
 
 ### Máquina de estados del transmisor
 
 ```
-                      ┌─────────────────────────┐
-                      │         IDLE             │
-                      │  (nodo no transmite)      │
-                      └──────────┬──────────────-┘
-                                 │ quiero transmitir
-                                 ▼
-                      ┌─────────────────────────┐
-                      │   CARRIER SENSE          │
-                      │  Escuchar por DIFS       │
-                      │  (200 ms)                │
-                      └──────────┬───────────────┘
-                    libre        │        ocupado
-               ┌─────────────────┘         │
-               ▼                           ▼
-  ┌────────────────────┐      ┌────────────────────────┐
-  │   TRANSMIT         │      │   BACKOFF               │
-  │   Enviar trama     │      │   Esperar random        │
-  └─────────┬──────────┘      │   [0..CW] * SLOT_TIME  │
-            │                 │   CW se duplica         │
-            │                 └────────────┬───────────-┘
-            ▼                              │ backoff expiró
-  ┌────────────────────┐                   │
-  │   WAIT ACK         │◄──────────────────┘
-  │   (ACK_TIMEOUT)    │     (re-intentar carrier sense)
-  └─────────┬──────────┘
-     OK      │       NO ACK
-  ┌──────────┘         │
-  ▼                    ▼
-ÉXITO             retry++ / CW*=2
-                  retry >= MAX_RETRY?
-                       │ sí
-                       ▼
-                    ERROR
+send(dst, data, moreFrags)
+  │  SEQ = seqTo[dst]++          (se consume siempre)
+  ▼
+┌──────────────────────────────────────────────────────────────┐
+│ ESPERAR CANAL (hasta MAX_DEFER veces; no consume reintentos)  │
+│   NAV activo?  → escuchar hasta que venza → backoff → repetir │
+│   escuchar DIFS: ¿silencio?                                   │
+│     no → backoff [0, CW) × SLOT → repetir                     │
+│     sí → TRANSMITIR                                           │
+└───────────────────────────────┬──────────────────────────────┘
+                                ▼
+                     TRANSMITIR trama (FLAG_MORE si moreFrags)
+                                │
+            broadcast ──────────┼──────────── unicast
+                │                               │
+     repetir hasta 3 copias              ESPERAR ACK (ACK_TIMEOUT)
+                │                    (las DATA ajenas se encolan)
+                ▼                         │ ok             │ timeout
+              ÉXITO ◄─────────────────────┘                ▼
+                │                                  CW = min(2·CW, CW_MAX)
+     si !moreFrags: NAV propio = YIELD             backoff [0, CW) × SLOT
+                                                   ¿retry < MAX_RETRY?
+                                                     sí → ESPERAR CANAL
+                                                     no → ERROR
 ```
+
+Todas las esperas (backoff, NAV, yield) se hacen **escuchando el canal**: las tramas
+que llegan mientras tanto se reciben, se confirman con ACK si corresponde y se
+encolan para la aplicación.
+
+### Carrier sense virtual (NAV)
+
+Cuando un nodo escucha un DATA unicast dirigido a otro, sabe que el destino va a
+responder con un ACK unos 220 ms después. Si solo esperara DIFS, podría transmitir
+encima de ese ACK. Por eso considera el canal ocupado durante `NAV` ms (1000), o
+`NAV_MORE` ms (1400) si la trama trae `FLAG_MORE`. El NAV extendido alcanza para que el
+siguiente fragmento del emisor empiece a escucharse antes de que termine, así el
+mensaje fragmentado se completa sin interrupciones.
+
+Al terminar un mensaje, el emisor activa su propio NAV durante `YIELD` ms. Sin esto, un
+nodo con tráfico continuo deja sin canal a los demás (inanición, medida en las pruebas
+del 2026-10-25).
 
 ### Detección de colisión (implícita por ausencia de ACK)
 
@@ -188,11 +229,14 @@ Receptor detecta PREAMBLE (0xAA/0x55)
     → verifica checksum
     → si OK y DST == myAddr o BROADCAST:
         si TYPE == DATA y DST != BROADCAST:
-            esperar SIFS (50 ms)
+            esperar SIFS (120 ms)
             enviar ACK frame
         entregar payload a la aplicación
-    → si checksum inválido:
-        enviar NAK (opcional, el transmisor reintenta por timeout de todas formas)
+        si es duplicada (mismo SEQ que la última de ese origen): ACK sí, entrega no
+    → si DST es otro nodo y TYPE == DATA:
+        activar NAV (1000 ms, o 1400 ms si trae FLAG_MORE)
+    → si falta un paquete por más de PKT_TIMEOUT, o checksum/END inválidos:
+        descartar (sin NAK: el transmisor reintenta por timeout)
 ```
 
 ---
@@ -222,8 +266,13 @@ El uso de `IrReceiver.stop()` antes de cada transmisión evita este problema.
 
 ### Broadcast y ACK
 
-Los frames con DST=0xF (broadcast) **no generan ACK**. Si múltiples nodos  
+Los frames con DST=0xF (broadcast) **no generan ACK**. Si múltiples nodos
 respondieran simultáneamente al mismo broadcast, las respuestas colisionarían.
+
+Como no hay retransmisión, cada trama broadcast se emite `BCAST_REPEAT` = 3 veces con
+el mismo SEQ, y cada receptor se queda con la primera copia que le llega. El costo es
+el triple de tiempo de canal. En las pruebas, un receptor recibió 44 de 45 copias y
+los 5 mensajes llegaron completos.
 
 ---
 
