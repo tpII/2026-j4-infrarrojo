@@ -121,10 +121,13 @@ R         → resetear estadísticas
 | [`docs/bitacora.md`](docs/bitacora.md) | **Bitácora técnica:** problemas de hardware/software, Timer2, polaridad, AGC y análisis de logs |
 | [`docs/hardware.md`](docs/hardware.md) | Conexiones físicas, pines y truco de 3 pines sin jumpers |
 | [`docs/protocol.md`](docs/protocol.md) | Trama, CSMA/CA (backoff, NAV, More Fragments), parámetros, comparativa con Ethernet |
-| [`docs/plan_pruebas.md`](docs/plan_pruebas.md) | Métricas y escenarios de prueba en entornos no ideales |
+| [`docs/metricas.md`](docs/metricas.md) | **Métricas:** definición, cálculo, fuente y valor esperado de cada una; comparación con ALOHA y CSMA |
+| [`docs/nodo_maestro.md`](docs/nodo_maestro.md) | **Nodo maestro:** terminal web en la ESP32 por WiFi para manejar los 3 nodos (diseño) |
+| [`docs/implementacion_nodo_maestro.md`](docs/implementacion_nodo_maestro.md) | Guía de implementación paso a paso del nodo maestro y las métricas |
+| [`docs/plan_pruebas.md`](docs/plan_pruebas.md) | Escenarios de prueba ordenados por prioridad, con tiempos estimados, y planilla de registro |
 | [`docs/registro_flasheo.md`](docs/registro_flasheo.md) | Registro de backups y flasheos de los nodos, con procedimiento para la ESP32 |
 | [`docs/arduino_ide_macos.md`](docs/arduino_ide_macos.md) | Setup macOS + 3 MCUs simultáneos |
-| [`docs/red_auxiliar.md`](docs/red_auxiliar.md) | Red I2C de medición (para etapa siguiente) |
+| [`docs/red_auxiliar.md`](docs/red_auxiliar.md) | Opciones de red de medición evaluadas (reemplazado por el nodo maestro) |
 
 Proyecto anterior (referencia): [`../2025-J1-HMI-Sobre-Infrarrojo/`](../2025-J1-HMI-Sobre-Infrarrojo/)
 
@@ -137,5 +140,6 @@ Proyecto anterior (referencia): [`../2025-J1-HMI-Sobre-Infrarrojo/`](../2025-J1-
 - [x] Firmware 3 nodos genéricos
 - [x] Documentación hardware y protocolo
 - [ ] Pruebas con los 3 nodos en simultáneo
-- [ ] Red auxiliar de medición I2C (ver `docs/red_auxiliar.md`)
-- [ ] Interfaz web en ESP32 para monitoreo de colisiones y métricas
+- [x] Definición de métricas (ver `docs/metricas.md`)
+- [ ] Nodo maestro: terminal web en la ESP32 para manejar los 3 nodos (ver `docs/nodo_maestro.md`)
+- [ ] Contadores nuevos y modos de carga y testigo (ver `docs/metricas.md`, sección 8)
