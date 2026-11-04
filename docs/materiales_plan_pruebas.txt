@@ -1,0 +1,86 @@
+MATERIALES PARA EL PLAN DE PRUEBAS - IREthernet
+================================================
+Plan completo, metricas y escenarios: docs/plan_pruebas.md
+
+
+IMPRESCINDIBLES (todos los escenarios)
+--------------------------------------
+[ ] La PC con las herramientas de C:\Users\estan\irb-tools
+    (monitor de los 3 puertos con un solo log)
+[ ] Cinta metrica o regla de 3 m (distancias en E1, E2, E3)
+[ ] Cinta adhesiva de pintor (fijar nodos y marcar posiciones)
+[ ] Carton o cartulina negra (barrera opaca entre nodos en E3 y E6)
+[ ] Anotar las pruebas
+[ ] Celular: cronometro, fotos del montaje y luxometro (E5)
+
+
+POR ESCENARIO
+-------------
+E1 Alcanceg
+[ ] Mesa o piso largo (3 m)
+
+E2 Angulo
+[ ] Transportador de papel o plantilla impresa
+[ ] Carton con marcas cada 15 grados para rotar el nodo en el lugar
+
+E3 Reflexion
+[ ] Una superficie de cada tipo:
+    - pared blanca
+    - espejo
+    - papel aluminio (liso y arrugado)
+    - madera
+    - carton
+    - tela negra
+    - vidrio
+[ ] Algo para sostenerlas verticales (libros, soportes)
+[ ] Regla de 15-20 cm para las distancias cortas (30 y 60 cm)
+
+E4 Obstruccion y perdidas forzadas
+[ ] Hoja de papel
+[ ] Papel calco
+[ ] Acrilico de color
+[ ] Tela fina
+[ ] Botella con agua
+[ ] Ventilador o algo giratorio para cortar el haz de forma intermitente
+
+E5 Interferencia de luz e IR ajeno
+[ ] Control remoto de TV con pilas
+[ ] Lampara fluorescente
+[ ] Lampara LED
+[ ] Lampara incandescente o halogena
+[ ] Lugar con luz solar directa (ventana)
+[ ] Luxometro (app del celular)
+
+E6 Nodo oculto
+[ ] Barrera opaca grande entre A y C (carton rigido o libro grande parado)
+
+E7 Carga y contencion
+[ ] Nada extra
+
+E8 Confiabilidad del broadcast
+[ ] Nada extra
+
+E9 Fallas de nodo
+[ ] Nada extra (se usa el boton RESET de las placas)
+
+E10 Larga duracion
+[ ] Alimentacion estable por 15 min o mas
+[ ] PC sin suspension automatica
+
+
+RECOMENDADOS
+------------
+[ ] Cuarto con luz controlada, o poder oscurecer una habitacion
+[ ] Cables USB largos o alargue USB, si las pruebas de alcance obligan
+    a separar las placas mas de lo que llega el cable
+[ ] Camara o celular grabando en las pruebas con obstaculos
+[ ] Cuaderno para anotar condiciones que no entran en la planilla
+
+
+CHEQUEO PREVIO
+--------------
+[ ] Los 3 nodos arrancan y responden al comando S
+[ ] Los LEDs IR estan firmes y apuntando bien
+    (se ve el destello con la camara del celular, como luz violeta)
+[ ] ESP32 sin el cable IO0-GND y con el banner confirmado
+[ ] Comando R en los tres nodos antes de cada corrida

@@ -89,9 +89,9 @@ Pkt 4: addr=0xAA^0x31^0x02^0x02^0x00^0x80^0x01 = XOR, cmd=0xEE  ← CHECKSUM/END
 
 | Valor | Nodo |
 |-------|------|
-| `0x1` | Monitor (ESP32) |
-| `0x2` | Sensor (Arduino) |
-| `0x3` | Actuador (Arduino) |
+| `0x1` | Nodo A (Arduino Uno) |
+| `0x2` | Nodo B (Arduino Uno) |
+| `0x3` | Nodo C (ESP32 Wemos D1 R32) |
 | `0xF` | Broadcast (todos los nodos) |
 | `0x0` | Reservado |
 | `0x4`–`0xE` | Disponibles para expansión |
@@ -283,7 +283,7 @@ los 5 mensajes llegaron completos.
 | Acceso al medio | CSMA/CD | CSMA/CA |
 | Detección colisión | Eléctrica (mid-TX) | Implícita (ACK timeout) |
 | Capa física | Cable coaxial / par trenzado | IR 38 kHz (NEC) |
-| Velocidad | 10 Mbps (original) | ~2 bytes / 600 ms ≈ ~3 bps útiles |
+| Velocidad | 10 Mbps (original) | ~2 B/s (~16 bit/s) de goodput medido en unicast; ~1,4 s por trama de 8 bytes |
 | Direcciones | 48 bits (MAC) | 4 bits (hasta 15 nodos) |
 | Checksum | CRC-32 | XOR simple |
 | Retransmisión | No (best-effort) | Sí (hasta MAX_RETRY=5) |

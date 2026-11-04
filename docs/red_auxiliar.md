@@ -9,7 +9,7 @@
 ## Motivación
 
 El protocolo IREthernet sobre IR tiene limitaciones inherentes:
-- Velocidad baja (~600 ms por trama de datos)
+- Velocidad baja (~1,4 s por trama de 8 bytes de payload, ~2 B/s de goodput)
 - Half-duplex (no se puede emitir y recibir al mismo tiempo)
 - Sensible a interferencias lumínicas
 

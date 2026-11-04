@@ -5,19 +5,15 @@
  * Todos los nodos son funcionalmente idénticos: emiten y reciben.
  * La única diferencia entre ellos es MY_ADDR.
  *
- * Pines (Arduino Uno/Nano):
- *   D2  → señal RX IR (receptor)
- *   D3  → GND simulado módulo RX  (OUTPUT LOW)
- *   D4  → VCC simulado módulo RX  (OUTPUT HIGH)
- *   D11 → señal TX IR (emisor)
- *   D12 → GND simulado módulo TX  (OUTPUT LOW)
- *   D13 → VCC simulado módulo TX  (OUTPUT HIGH)
+ * Pines (Arduino Uno/Nano), ver docs/hardware.md:
+ *   D3  → señal TX IR (emisor, OC2B)
+ *   D4  → VCC simulado módulo TX  (OUTPUT HIGH)
+ *   D5  → GND simulado módulo TX  (OUTPUT LOW)
+ *   D8  → señal RX IR (receptor)
+ *   D9  → VCC simulado módulo RX  (OUTPUT HIGH)
+ *   D10 → GND simulado módulo RX  (OUTPUT LOW)
  *
- * Pines (ESP32 Wemos D1 R32) — si lo usás como nodo A:
- *   GPIO16 → señal RX IR
- *   GPIO17 → señal TX IR
- *   VCC/GND de los módulos van a los pines físicos 5V y GND del board.
- *   Descomentar la sección ESP32 en el bloque de pines abajo.
+ * En la ESP32 se usa node_C.ino, que tiene su propio bloque de pines.
  *
  * Comandos Serial Monitor (115200 baud):
  *   B           → broadcast a todos los nodos
