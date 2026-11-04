@@ -12,6 +12,14 @@
 #define SEND_NEC
 #include <IRremote.hpp>
 
+#if defined(ESP32)
+// Salida del registro de la librería. En la ESP32 la aplicación la desvía para copiar
+// el log a la terminal web; en los Uno se usa Serial directo (binario sin cambios).
+Print* IREthernetLogOut = &Serial;
+#undef Serial
+#define Serial (*IREthernetLogOut)
+#endif
+
 // Instancia global
 IREthernetClass IREthernet;
 

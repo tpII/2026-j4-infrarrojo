@@ -134,6 +134,34 @@ verified`). En la ESP32, esptool verificó el hash de cada segmento.
    veces la placa quedó en modo descarga después de flashear, sin responder. En una de
    ellas se perdió una corrida completa de pruebas (`sesion5_C_en_modo_descarga.log`).
 
+## 2026-11-03 — Nodo maestro, paso 1 (registro en vivo por WiFi)
+
+Rama `feature/nodo-maestro`. Mismo toolchain que antes, más la librería **WebSockets 2.7.2**
+(Links2004/arduinoWebSockets), instalada solo en `irb-tools\sb\libraries`.
+
+| Nodo | Puerto | Tamaño | sha256 del binario | Flasheado |
+|------|--------|--------|--------------------|-----------|
+| A | COM10 | 24642 B (76 %), RAM libre 1142 B | `6e660d20…5975cfdf` (`.hex`) | No: idéntico a la iteración 5 |
+| B | COM5  | 24648 B (76 %), RAM libre 1142 B | `66e36266…20259b1c` (`.hex`) | No: idéntico a la iteración 5 |
+| C | COM11 | 984274 B (75 %), RAM estática 83456 B | `a8c424ae7df6fe50456781f7401986293df8941cea57e02334747926c13f6894` (`.bin`) | Sí |
+
+- El cambio en `IREthernet.cpp` (desvío del log para la terminal web) está dentro de
+  `#if defined(ESP32)`: los `.hex` de A y B se recompilaron y dieron el mismo hash.
+- C cambió de COM13 a COM11 al pasar su cable a otro puerto USB.
+- Problema de alimentación al encender el WiFi: ver [bitácora 2.13](bitacora.md#213-brownout-de-la-esp32-al-encender-el-wifi).
+
+### Lecciones del flasheo de este día
+
+- Con el cable IO0–GND puesto **y haciendo buen contacto**, `esptool --before default-reset`
+  entra solo en modo descarga (el reset por RTS funciona; lo que falla es bajar IO0). No hace
+  falta apretar RESET. Si responde `boot:0x13`, el cable no hace contacto.
+- Dos intentos con `--before no-reset` (la placa ya en modo descarga por RESET manual)
+  escribieron bootloader y particiones pero se cortaron al empezar con la aplicación
+  (`No more data to read from the serial port`). Con `--before default-reset` y el cable
+  puesto, la aplicación se escribió y verificó a 460800 baud en 15 s.
+- Si solo cambia la aplicación, alcanza con escribir `0x10000 node_C.ino.bin`.
+- `irb-tools\build.sh <A|B|C>` copia las fuentes del repo a `irb-tools\src` y compila.
+
 ### Herramientas auxiliares
 
 - En `C:\Users\estan\irb-tools`, fuera de `%TEMP%`: venv con pyserial, copia de

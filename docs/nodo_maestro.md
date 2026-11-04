@@ -69,6 +69,8 @@ fuera de la medición (sección 7).
 | Dirección | `http://192.168.4.1` |
 | Modo alternativo | Estación (STA) en la red del laboratorio, con mDNS `irethernet.local` |
 | Clientes | Hasta 4 navegadores a la vez (todos ven el mismo estado) |
+| Potencia de TX | 8,5 dBm (`WIFI_TX_POWER`): menos consumo y menos RF cerca del receptor IR |
+| Arranque tras brownout | Sin WiFi (el nodo IR funciona igual); RESET reintenta. Ver [bitácora 2.13](bitacora.md#213-brownout-de-la-esp32-al-encender-el-wifi) |
 
 ## 5. Interfaz web
 
@@ -172,10 +174,10 @@ más.
 
 | Aspecto | Decisión |
 |---------|----------|
-| Multitarea | FreeRTOS. **Core 1**: tarea IREthernet (el `loop()` actual: recepción, `send()` bloqueante, comandos). **Core 0**: WiFi y servidor web. |
-| Comunicación entre tareas | Dos colas: comandos (web → IR) y líneas de registro (IR → web, ring buffer de ~200 líneas). La tarea IR nunca espera a la red. |
-| Servidor | `WebServer` + `WebSocketsServer` (arduinoWebSockets) o `ESPAsyncWebServer`. HTML y JS embebidos en flash (sin SPIFFS para simplificar el flasheo). |
-| Registro | `Serial.print` se redirige a una función que escribe en serie **y** en el ring buffer, así no hay que tocar cada línea de log. |
+| Multitarea | FreeRTOS. **Core 1**: tarea IREthernet (el `loop()` de Arduino, que ya corre en una tarea fijada al core 1: recepción, `send()` bloqueante, comandos). **Core 0**: tarea `web` con WiFi y servidor (el WiFi y lwIP del core ESP32 también están fijados al core 0). |
+| Comunicación entre tareas | Dos colas: comandos (web → IR) y líneas de registro (IR → web, ring buffer de 200 líneas de hasta 160 bytes, protegido con `portMUX`). La tarea IR nunca espera a la red: si la web se atrasa, se pisan las líneas más viejas y la página avisa cuántas se perdieron. |
+| Servidor | `WebServer` (puerto 80) + `WebSocketsServer` (arduinoWebSockets 2.7.2, puerto 81). HTML y JS embebidos en flash (sin SPIFFS para simplificar el flasheo). |
+| Registro | En el sketch, `#define Serial Log`: `Log` es un `Stream` que escribe en el UART **y** arma las líneas del ring buffer, así no hay que tocar cada línea de log. La librería imprime a través de `IREthernetLogOut` (solo en ESP32, por defecto `&Serial`), que el sketch apunta a `Log`; en los Uno el binario no cambia. |
 | Nodo local | Los comandos `@C` se ejecutan con la misma `processCommand()`, sin pasar por IR. |
 
 ## 9. Cambios en los nodos Arduino

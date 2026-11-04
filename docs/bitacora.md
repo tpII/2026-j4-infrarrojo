@@ -19,6 +19,7 @@
    - [2.10 Colisiones Sincronizadas: Faltaba el Backoff Tras un Fallo](#210-colisiones-sincronizadas-faltaba-el-backoff-tras-un-fallo)
    - [2.11 Timeout por Paquete y ACK sin Protección (NAV)](#211-timeout-por-paquete-y-ack-sin-protección-nav)
    - [2.12 Fragmentos Interrumpidos e Inanición (More Fragments y Cesión del Canal)](#212-fragmentos-interrumpidos-e-inanición-more-fragments-y-cesión-del-canal)
+   - [2.13 Brownout de la ESP32 al Encender el WiFi](#213-brownout-de-la-esp32-al-encender-el-wifi)
 3. [Features y Comportamientos Validados en los Logs](#3-features-y-comportamientos-validados-en-los-logs)
 4. [Análisis Forense de los Logs Reales Obtenidos](#4-análisis-forense-de-los-logs-reales-obtenidos)
 5. [Validación en Hardware (2026-10-25)](#5-validación-en-hardware-2026-10-25)
@@ -237,6 +238,21 @@ Con el backoff corregido, la contención siguió perdiendo tramas que deberían 
 
 #### Resultado
 B y C mandándole 5 strings cada uno a A al mismo tiempo: **10/10 mensajes entregados**, alternados B/C/B/C, con 1 solo reintento por nodo en 15 y 20 tramas.
+
+### 2.13 Brownout de la ESP32 al Encender el WiFi
+
+#### El Problema
+Con el firmware del nodo maestro (paso 1: punto de acceso WiFi y registro en vivo), la ESP32 arrancaba, imprimía el banner y el menú, y medio segundo después se reiniciaba con `E BOD: Brownout detector was triggered`. Quedaba en un bucle de reinicios. Pasó igual en dos puertos USB distintos de la PC (2026-11-03).
+
+#### Causa Raíz
+Al encender la radio, la ESP32 calibra el PHY y tiene un pico de corriente de varios cientos de mA. Alimentada por USB con el cable micro-USB disponible, la tensión cae por debajo del umbral del detector (~2,4 V). Con una línea de log antes de `WiFi.mode()` se vio que el reinicio ocurre **adentro** de esa llamada, antes de que se pueda bajar la potencia de transmisión: reducirla (`WIFI_POWER_8_5dBm`) no alcanza para evitarlo.
+
+#### Solución
+- **Pendiente de hardware:** un cable micro-USB más grueso y corto, o alimentar la placa por el jack (7–12 V). No se desactiva el detector de brownout: con la tensión tan baja la ESP32 puede corromper la flash.
+- **En el firmware:** si el reinicio anterior fue por brownout (`esp_reset_reason() == ESP_RST_BROWNOUT`), la placa arranca **sin WiFi**, lo avisa por serie y funciona como nodo IR normal. RESET reintenta el WiFi. Así no queda en un bucle.
+- La potencia de TX del WiFi queda en 8,5 dBm (alcanza para un celular a pocos metros y emite menos cerca del receptor IR).
+
+Con la placa arrancada sin WiFi, el firmware nuevo dio en el triángulo C → A 10/10 (0 reintentos) y A → C 5/5 strings (goodput 2,05 B/s), igual que la versión anterior.
 
 ---
 

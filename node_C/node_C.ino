@@ -7,6 +7,14 @@
  *   - Fragmentación y reensamblado de mensajes largos (strings)
  *   - Visualización HEX y ASCII formateado
  *   - Alimentación simulada directa en pines consecutivos
+ *   - Registro en vivo por WiFi (AP "IREthernet-C", http://192.168.4.1)
+ *
+ * Tareas (FreeRTOS):
+ *   Core 1: loop() de Arduino = tarea IR (recepción, send() bloqueante, comandos).
+ *   Core 0: WiFi, servidor HTTP (puerto 80) y WebSocket (puerto 81).
+ *   Todo lo que se imprime por Serial (aplicación y librería) se copia a un ring
+ *   buffer de líneas; la tarea web lo vacía hacia los navegadores. La tarea IR nunca
+ *   espera a la red: si la web se atrasa, se pisan las líneas más viejas.
  *
  * Conexión física sin jumpers (módulos con patas GND - VCC - OUT/DAT):
  *   Bloque EMISOR (IO26, IO25, IO17):
@@ -23,6 +31,27 @@
  */
 
 #include <IREthernet.h>
+
+// ============================================================
+// WiFi (terminal web)
+// ============================================================
+#define WIFI_ENABLED  1               ///< 0 = compilar sin WiFi (escenario E12)
+#define WIFI_SSID     "IREthernet-C"
+#define WIFI_PASS     "irethernet"    ///< WPA2: mínimo 8 caracteres
+#define WIFI_CHANNEL  1
+#define WIFI_MAX_STA  4               ///< navegadores conectados a la vez
+/**
+ * Potencia de TX del WiFi. Con la máxima (~20 dBm) el pico de corriente al encender la
+ * radio dispara el brownout de la placa alimentada por USB; 8,5 dBm alcanza para un
+ * celular a pocos metros y además emite menos cerca del receptor IR.
+ */
+#define WIFI_TX_POWER WIFI_POWER_8_5dBm
+
+#if WIFI_ENABLED
+#include <WiFi.h>
+#include <WebServer.h>
+#include <WebSocketsServer.h>
+#endif
 
 // ============================================================
 // Pines — ESP32 Wemos D1 R32
@@ -95,6 +124,93 @@ static uint16_t appDataRx      = 0;  ///< mensajes simples (contador) recibidos
 
 // Buffer de lectura por Serial
 static String   serialLineBuf = "";
+
+// ============================================================
+// Registro: Serial + ring buffer de líneas
+// ============================================================
+#define LOG_LINES     200
+#define LOG_LINE_MAX  160   ///< las líneas más largas se parten en varias
+
+struct LogLine {
+    uint32_t ms;                ///< millis() al empezar la línea
+    char     text[LOG_LINE_MAX];
+};
+static LogLine      logRing[LOG_LINES];
+static uint32_t     logCount = 0;    ///< total de líneas escritas (índice absoluto)
+static portMUX_TYPE logMux   = portMUX_INITIALIZER_UNLOCKED;
+
+/** Agrega una línea completa al ring buffer. No bloquea: pisa la más vieja. */
+void logPush(uint32_t ms, const char* text, size_t len) {
+    if (len > LOG_LINE_MAX - 1) len = LOG_LINE_MAX - 1;
+    portENTER_CRITICAL(&logMux);
+    LogLine& l = logRing[logCount % LOG_LINES];
+    l.ms = ms;
+    memcpy(l.text, text, len);
+    l.text[len] = '\0';
+    logCount++;
+    portEXIT_CRITICAL(&logMux);
+}
+
+/** Copia la línea n del ring buffer. false si ya fue pisada o todavía no existe. */
+bool logGet(uint32_t n, LogLine& out) {
+    bool ok;
+    portENTER_CRITICAL(&logMux);
+    ok = n < logCount && logCount - n <= LOG_LINES;
+    if (ok) out = logRing[n % LOG_LINES];
+    portEXIT_CRITICAL(&logMux);
+    return ok;
+}
+
+uint32_t logTotal() {
+    portENTER_CRITICAL(&logMux);
+    uint32_t n = logCount;
+    portEXIT_CRITICAL(&logMux);
+    return n;
+}
+
+/**
+ * Reemplazo de Serial: escribe en el UART como siempre y además arma las líneas del
+ * registro. Solo la usa la tarea IR (aplicación y librería); la lectura va directo al UART.
+ */
+class LogTee : public Stream {
+public:
+    void   begin(unsigned long baud) { Serial0.begin(baud); }
+    size_t write(uint8_t c) override { Serial0.write(c); addChar(c); return 1; }
+    size_t write(const uint8_t* buf, size_t n) override {
+        Serial0.write(buf, n);
+        for (size_t i = 0; i < n; i++) addChar(buf[i]);
+        return n;
+    }
+    int  available() override { return Serial0.available(); }
+    int  read()      override { return Serial0.read(); }
+    int  peek()      override { return Serial0.peek(); }
+    void flush()     override { Serial0.flush(); }
+
+private:
+    char     _line[LOG_LINE_MAX];
+    uint16_t _len = 0;
+    uint32_t _ms  = 0;
+
+    void addChar(uint8_t c) {
+        if (c == '\r') return;
+        if (c == '\n') { commit(); return; }
+        // Línea demasiado larga: se parte antes de un carácter nuevo (nunca a la mitad de
+        // un carácter UTF-8), dejando lugar para sus bytes de continuación.
+        if ((c & 0xC0) != 0x80 && _len >= LOG_LINE_MAX - 5) commit();
+        if (_len == 0) _ms = millis();
+        if (_len < LOG_LINE_MAX - 1) _line[_len++] = (char)c;
+    }
+    void commit() {
+        if (_len == 0) _ms = millis();
+        logPush(_ms, _line, _len);
+        _len = 0;
+    }
+};
+static LogTee Log;
+
+// A partir de acá, todo Serial.* del sketch pasa por el registro
+#undef Serial
+#define Serial Log
 
 // ============================================================
 // Helpers de visualización y menú
@@ -551,6 +667,151 @@ void processCommand(const String& cmd) {
 }
 
 // ============================================================
+// Terminal web (core 0)
+// ============================================================
+#if WIFI_ENABLED
+
+static const char INDEX_HTML[] PROGMEM = R"HTML(<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IREthernet C</title>
+<style>
+:root{--bg:#111418;--panel:#1a1f25;--fg:#d6dde4;--dim:#7d8894;--ok:#5cc87a;--warn:#e0b44c;--err:#e8655a;--ir:#7fb0e8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;height:100vh}
+header{display:flex;align-items:center;gap:12px;padding:8px 16px;background:var(--panel);flex-wrap:wrap}
+h1{font-size:16px;margin:0;font-weight:600}
+#st{display:flex;align-items:center;gap:6px;color:var(--dim)}
+#dot{width:10px;height:10px;border-radius:50%;background:var(--err)}
+#dot.on{background:var(--ok)}
+header .sp{flex:1}
+button,label{font:inherit;color:var(--fg)}
+button{background:#2a323b;border:1px solid #39424c;border-radius:4px;padding:3px 10px;cursor:pointer}
+#log{flex:1;overflow-y:auto;margin:0;padding:8px 16px;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+#log div{display:flex;gap:10px}
+#log .t{color:var(--dim);flex:none;min-width:8.5ch;text-align:right}
+.ir{color:var(--ir)}.app{color:var(--fg)}.test{color:var(--warn)}.err{color:var(--err)}.web{color:var(--dim)}
+</style></head><body>
+<header><h1>IREthernet &middot; Nodo C (0x3)</h1>
+<span id="st"><span id="dot"></span><span id="stt">desconectado</span></span>
+<span class="sp"></span>
+<span id="cnt" style="color:var(--dim)">0 l&iacute;neas</span>
+<label><input type="checkbox" id="auto" checked> scroll autom&aacute;tico</label>
+<button id="clr">Limpiar</button></header>
+<pre id="log"></pre>
+<script>
+const log=document.getElementById('log'),auto=document.getElementById('auto'),
+dot=document.getElementById('dot'),stt=document.getElementById('stt'),cnt=document.getElementById('cnt');
+const MAX=3000;let n=0;
+function cls(s){if(/!!|⚠|ERROR|fallid|descartad/i.test(s))return'err';
+if(s.startsWith('[IRETH]'))return'ir';if(s.startsWith('[TEST]'))return'test';
+if(s.startsWith('[WEB]'))return'web';return'app'}
+function add(ms,s){const d=document.createElement('div'),t=document.createElement('span'),x=document.createElement('span');
+t.className='t';t.textContent=(ms/1000).toFixed(3);x.className=cls(s);x.textContent=s;d.append(t,x);
+log.appendChild(d);n++;while(log.childElementCount>MAX)log.firstChild.remove();
+cnt.textContent=n+' líneas';if(auto.checked)log.scrollTop=log.scrollHeight}
+log.addEventListener('scroll',()=>{auto.checked=log.scrollTop+log.clientHeight>=log.scrollHeight-4});
+document.getElementById('clr').onclick=()=>{log.textContent='';n=0;cnt.textContent='0 líneas'};
+function conn(){const ws=new WebSocket('ws://'+location.hostname+':81/');
+ws.onopen=()=>{dot.className='on';stt.textContent='en vivo'};
+ws.onclose=()=>{dot.className='';stt.textContent='desconectado, reintentando…';setTimeout(conn,2000)};
+ws.onmessage=e=>{const i=e.data.indexOf(' ');add(+e.data.slice(0,i),e.data.slice(i+1))}}
+conn();
+</script></body></html>
+)HTML";
+
+static WebServer        http(80);
+static WebSocketsServer ws(81);
+static uint32_t         wsNext = 0;   ///< próxima línea del registro a enviar
+
+/** Registro desde la tarea web: va al UART y al ring buffer, sin pasar por Log. */
+void webLog(const char* fmt, ...) {
+    char buf[LOG_LINE_MAX];
+    va_list ap;
+    va_start(ap, fmt);
+    int len = vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    if (len < 0) return;
+    if (len >= (int)sizeof(buf)) len = sizeof(buf) - 1;
+    Serial0.println(buf);
+    logPush(millis(), buf, len);
+}
+
+/** Formatea una línea del registro para el navegador: "<ms> <texto>". */
+int formatLine(const LogLine& l, char* out, size_t size) {
+    return snprintf(out, size, "%lu %s", (unsigned long)l.ms, l.text);
+}
+
+void onWsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
+    if (type == WStype_CONNECTED) {
+        IPAddress ip = ws.remoteIP(num);
+        webLog("[WEB] Cliente %u conectado desde %s", num, ip.toString().c_str());
+        // Lo que ya está en el ring buffer, hasta donde llegó el envío en vivo
+        uint32_t total = logTotal();
+        uint32_t first = total > LOG_LINES ? total - LOG_LINES : 0;
+        LogLine l;
+        char out[LOG_LINE_MAX + 12];
+        for (uint32_t i = first; i < wsNext; i++) {
+            if (!logGet(i, l)) continue;
+            int len = formatLine(l, out, sizeof(out));
+            ws.sendTXT(num, out, len);
+        }
+    } else if (type == WStype_DISCONNECTED) {
+        webLog("[WEB] Cliente %u desconectado", num);
+    }
+}
+
+/** Envía a los navegadores las líneas nuevas del registro (un tope por vuelta). */
+void pumpLog() {
+    uint32_t total = logTotal();
+    if (ws.connectedClients() == 0) {
+        wsNext = total;  // sin clientes no se acumula nada: al conectar reciben el ring buffer
+        return;
+    }
+    if (total - wsNext > LOG_LINES) {
+        uint32_t lost = total - wsNext - LOG_LINES;
+        wsNext = total - LOG_LINES;
+        char msg[64];
+        int len = snprintf(msg, sizeof(msg), "%lu [WEB] … %lu líneas perdidas (la web se atrasó)",
+                           (unsigned long)millis(), (unsigned long)lost);
+        ws.broadcastTXT(msg, len);
+    }
+    LogLine l;
+    char out[LOG_LINE_MAX + 12];
+    for (uint8_t sent = 0; sent < 20 && wsNext < total; sent++, wsNext++) {
+        if (!logGet(wsNext, l)) continue;
+        int len = formatLine(l, out, sizeof(out));
+        ws.broadcastTXT(out, len);
+    }
+}
+
+void webTask(void*) {
+    webLog("[WEB] Encendiendo WiFi...");
+    Serial0.flush();  // que la línea salga completa si la tensión cae al encender la radio
+    WiFi.mode(WIFI_AP);
+    WiFi.setTxPower(WIFI_TX_POWER);
+    WiFi.softAP(WIFI_SSID, WIFI_PASS, WIFI_CHANNEL, 0, WIFI_MAX_STA);
+    WiFi.setTxPower(WIFI_TX_POWER);  // softAP() puede volver a la potencia por defecto
+    webLog("[WEB] AP \"%s\" listo en http://%s (core %d)",
+           WIFI_SSID, WiFi.softAPIP().toString().c_str(), xPortGetCoreID());
+
+    http.on("/", []() { http.send_P(200, "text/html; charset=utf-8", INDEX_HTML); });
+    http.onNotFound([]() { http.send(404, "text/plain", "no encontrado"); });
+    http.begin();
+    ws.onEvent(onWsEvent);
+    ws.begin();
+
+    for (;;) {
+        http.handleClient();
+        ws.loop();
+        pumpLog();
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
+
+#endif  // WIFI_ENABLED
+
+// ============================================================
 // Setup
 // ============================================================
 
@@ -562,8 +823,23 @@ void setup() {
     Serial.println(F("  IREthernet — Nodo 0x3 (ESP32)     "));
     Serial.println(F("===================================="));
 
+    IREthernetLogOut = &Log;  // el log de la librería también va al registro web
     SETUP_SIMULATED_POWER();
     IREthernet.begin(MY_ADDR, IR_SEND_PIN, IR_RECV_PIN);
+
+    Serial.print(F("[SYS] Tarea IR en core "));
+    Serial.println(xPortGetCoreID());
+#if WIFI_ENABLED
+    if (esp_reset_reason() == ESP_RST_BROWNOUT) {
+        // Sin esto la placa queda en un bucle de reinicios: arranca, enciende el WiFi y se cae
+        Serial.println(F("[SYS] ⚠️ El reinicio anterior fue por brownout (caída de tensión al encender el WiFi)."));
+        Serial.println(F("[SYS] WiFi deshabilitado en este arranque; el nodo IR funciona igual. RESET para reintentar."));
+    } else {
+        xTaskCreatePinnedToCore(webTask, "web", 8192, nullptr, 1, nullptr, 0);
+    }
+#else
+    Serial.println(F("[SYS] WiFi deshabilitado (WIFI_ENABLED 0)"));
+#endif
 
     printMenu();
 }

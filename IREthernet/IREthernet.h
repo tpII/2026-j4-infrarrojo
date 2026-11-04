@@ -355,3 +355,8 @@ private:
 
 /** Instancia global (estilo Arduino, similar a Serial, Wire, etc.) */
 extern IREthernetClass IREthernet;
+
+#if defined(ESP32)
+/** Destino del registro de la librería (por defecto &Serial). Solo afecta la salida de texto. */
+extern Print* IREthernetLogOut;
+#endif
