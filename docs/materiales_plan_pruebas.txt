@@ -3,7 +3,7 @@ MATERIALES PARA EL PLAN DE PRUEBAS - IREthernet
 Plan completo, metricas y escenarios: docs/plan_pruebas.md
 
 
-IMPRESCINDIBLES (todos los escenarios)
+IMPRESCINDIBLES (todos los escenarios) 
 --------------------------------------
 [ ] La PC con las herramientas de C:\Users\estan\irb-tools
     (monitor de los 3 puertos con un solo log)
