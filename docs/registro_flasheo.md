@@ -162,6 +162,19 @@ Rama `feature/nodo-maestro`. Mismo toolchain que antes, más la librería **WebS
 - Si solo cambia la aplicación, alcanza con escribir `0x10000 node_C.ino.bin`.
 - `irb-tools\build.sh <A|B|C>` copia las fuentes del repo a `irb-tools\src` y compila.
 
+## 2026-11-04 — Nodo maestro, paso 1: cable nuevo, E12 preliminar y heartbeat
+
+Solo la ESP32, de nuevo en **COM13** (cable micro-USB nuevo). A y B sin cambios.
+
+| # | Firmware de C | Tamaño | sha256 del `.bin` |
+|---|---------------|--------|-------------------|
+| 1 | `WIFI_ENABLED 0` (condición "WiFi apagado" de E12) | 314038 B (23 %) | `a861b6cc0de9c4859cfdd8435e457781b4b14fb50e6f94226d0cbc1454991740` |
+| 2 | Normal, con heartbeat del WebSocket y eventos del AP (**cargado**) | 985546 B (75 %), RAM estática 83456 B | `009d5917946377315a644ddac4f2c25f38ee715b9db610e392a7c5c08e02245d` |
+
+- Con el cable nuevo, a 460800 baud el flasheo se cortó (`No more data to read from the serial
+  port`) antes de escribir. A **115200 baud** funcionó las dos veces (16 s y 58 s). Usar 115200
+  con este cable.
+
 ### Herramientas auxiliares
 
 - En `C:\Users\estan\irb-tools`, fuera de `%TEMP%`: venv con pyserial, copia de

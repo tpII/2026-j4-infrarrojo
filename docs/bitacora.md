@@ -248,11 +248,24 @@ Con el firmware del nodo maestro (paso 1: punto de acceso WiFi y registro en viv
 Al encender la radio, la ESP32 calibra el PHY y tiene un pico de corriente de varios cientos de mA. Alimentada por USB con el cable micro-USB disponible, la tensión cae por debajo del umbral del detector (~2,4 V). Con una línea de log antes de `WiFi.mode()` se vio que el reinicio ocurre **adentro** de esa llamada, antes de que se pueda bajar la potencia de transmisión: reducirla (`WIFI_POWER_8_5dBm`) no alcanza para evitarlo.
 
 #### Solución
-- **Pendiente de hardware:** un cable micro-USB más grueso y corto, o alimentar la placa por el jack (7–12 V). No se desactiva el detector de brownout: con la tensión tan baja la ESP32 puede corromper la flash.
+- **Hardware (resuelto el 2026-11-04):** se cambió el cable micro-USB por otro de mejor calidad y el WiFi arranca sin brownout. Si vuelve a pasar, la alternativa es alimentar la placa por el jack (7–12 V). No se desactiva el detector de brownout: con la tensión tan baja la ESP32 puede corromper la flash.
 - **En el firmware:** si el reinicio anterior fue por brownout (`esp_reset_reason() == ESP_RST_BROWNOUT`), la placa arranca **sin WiFi**, lo avisa por serie y funciona como nodo IR normal. RESET reintenta el WiFi. Así no queda en un bucle.
 - La potencia de TX del WiFi queda en 8,5 dBm (alcanza para un celular a pocos metros y emite menos cerca del receptor IR).
 
 Con la placa arrancada sin WiFi, el firmware nuevo dio en el triángulo C → A 10/10 (0 reintentos) y A → C 5/5 strings (goodput 2,05 B/s), igual que la versión anterior.
+
+#### Validación con el cable nuevo (2026-11-04)
+- `T 1 10` desde C con la terminal web abierta en un celular: 10/10, 0 reintentos, 28 905 ms (sin WiFi: 28 903 ms). Ninguna línea perdida en la página.
+- **E12 preliminar** (A → C en el triángulo a distancia corta, `T 3 20` en modo contador). No reemplaza al E12 del plan, que va a la mitad del alcance máximo de E1:
+
+  | Condición | PDR | Tramas recibidas por C | `rxErrors` en C | ACK perdidos C → A | Tiempo |
+  |---|---|---|---|---|---|
+  | WiFi apagado (`WIFI_ENABLED 0`) | 20/20 | 22/22 | 0 | 2/22 | 64,6 s |
+  | WiFi encendido, sin clientes | 20/20 | 25/25 | 0 | 5/25 | 74,6 s |
+  | Terminal web abierta | 20/20 | 24/24 | 0 | 4/24 | 71,8 s |
+
+  La recepción IR de C no se ve afectada por el WiFi. Los ACK que emite C se perdieron algo más con WiFi, pero con 20 mensajes la diferencia no es significativa. Como el emisor IR de C se alimenta desde un GPIO de 3,3 V, en el E12 válido conviene medir también el sentido C → A y usar `n = 50`.
+- Al apagar el WiFi del celular sin cerrar la página, el servidor no detectaba la desconexión del WebSocket. Se agregó un heartbeat (`enableHeartbeat(15000, 3000, 2)`), que lo corta en ~20 s, y líneas `[WEB]` cuando un dispositivo entra o sale del AP.
 
 ---
 

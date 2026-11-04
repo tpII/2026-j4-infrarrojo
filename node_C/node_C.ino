@@ -788,6 +788,13 @@ void pumpLog() {
 void webTask(void*) {
     webLog("[WEB] Encendiendo WiFi...");
     Serial0.flush();  // que la línea salga completa si la tensión cae al encender la radio
+    // Dispositivos que entran y salen del AP (para saber en qué condición corre cada prueba)
+    WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) {
+        webLog("[WEB] Dispositivo conectado al AP (%u en total)", WiFi.softAPgetStationNum());
+    }, ARDUINO_EVENT_WIFI_AP_STACONNECTED);
+    WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) {
+        webLog("[WEB] Dispositivo desconectado del AP (%u en total)", WiFi.softAPgetStationNum());
+    }, ARDUINO_EVENT_WIFI_AP_STADISCONNECTED);
     WiFi.mode(WIFI_AP);
     WiFi.setTxPower(WIFI_TX_POWER);
     WiFi.softAP(WIFI_SSID, WIFI_PASS, WIFI_CHANNEL, 0, WIFI_MAX_STA);
@@ -799,6 +806,7 @@ void webTask(void*) {
     http.onNotFound([]() { http.send(404, "text/plain", "no encontrado"); });
     http.begin();
     ws.onEvent(onWsEvent);
+    ws.enableHeartbeat(15000, 3000, 2);  // corta a los clientes que desaparecen sin cerrar (~20 s)
     ws.begin();
 
     for (;;) {
