@@ -4,173 +4,88 @@
 
 | Componente | Cantidad | Notas |
 |------------|----------|-------|
-| ESP32 Wemos D1 R32 | 1 | Form factor Arduino Uno |
-| Arduino Uno / Nano | 2 | ATmega328P |
-| Módulo emisor IR (3 pines) | 3 | LED IR 940 nm, activo en HIGH |
-| Módulo receptor IR (3 pines) | 3 | Típico VS1838B o TSOP4838, señal activa en LOW |
-| Sensor DHT11 | 1 | Temperatura + Humedad, para nodo Sensor |
-| LDR + resistencia 10 kΩ | 1 | Divisor de tensión, para nodo Sensor |
-| Relay 5V | 1 | Para nodo Actuador |
+| Arduino Uno | 2 | ATmega328P. Nodos A (`0x1`) y B (`0x2`) |
+| ESP32 Wemos D1 R32 | 1 | Form factor Arduino Uno. Nodo C (`0x3`) |
+| Módulo emisor IR (3 pines) | 3 | LED IR 940 nm, activo en HIGH. Patas `S`, `[medio]` (VCC), `-` (GND) |
+| Módulo receptor IR (3 pines) | 3 | Tipo VS1838B, señal activa en LOW. Patas `Y` (señal), `R` (VCC), `G` (GND) |
+
+Los tres nodos son **genéricos**: corren el mismo firmware y solo cambia `MY_ADDR`.
+El diseño original preveía roles fijos (Monitor, Sensor con DHT11 y LDR, Actuador con
+relay), pero eso no se implementó. Esos componentes no se usan.
 
 ---
 
-## Módulos IR de 3 pines — conexión directa a pines consecutivos
+## Módulos IR de 3 pines: conexión directa a pines consecutivos
 
-Los módulos tienen 3 patitas: **S (señal), - (GND), + (VCC)**.  
-En lugar de usar los rieles de alimentación de la protoboard, se pueden conectar  
-directamente a **3 pines GPIO consecutivos del Arduino**:
+Los módulos se clavan directamente en los headers de la placa, sin protoboard ni cables.
+Las dos patas de alimentación caen en GPIO que el firmware configura como fuente:
 
-- Un pin configurado `OUTPUT HIGH` → actúa como VCC simulado (~5V en Arduino Uno)
-- Un pin configurado `OUTPUT LOW` → actúa como GND simulado
-- El tercer pin → señal IR real (TX o RX)
+- Un pin `OUTPUT HIGH` hace de VCC (5 V en el Uno, 3,3 V en la ESP32).
+- Un pin `OUTPUT LOW` hace de GND.
+- El tercer pin lleva la señal IR (TX o RX).
 
 ```cpp
-// Agregar en setup() para activar alimentación simulada de los módulos:
-pinMode(RX_VCC_PIN, OUTPUT); digitalWrite(RX_VCC_PIN, HIGH);
-pinMode(RX_GND_PIN, OUTPUT); digitalWrite(RX_GND_PIN, LOW);
+// En setup(), macro SETUP_SIMULATED_POWER() de cada sketch:
 pinMode(TX_VCC_PIN, OUTPUT); digitalWrite(TX_VCC_PIN, HIGH);
 pinMode(TX_GND_PIN, OUTPUT); digitalWrite(TX_GND_PIN, LOW);
+pinMode(RX_VCC_PIN, OUTPUT); digitalWrite(RX_VCC_PIN, HIGH);
+pinMode(RX_GND_PIN, OUTPUT); digitalWrite(RX_GND_PIN, LOW);
 ```
 
-### Identificar el pinout del módulo
-
-Buscar la serigrafía en el PCB. El orden más común es **[S, -, +]** de izquierda a derecha:
-
-```
-  ┌──────────────────────┐
-  │   S       -       +  │
-  │ señal   GND     VCC  │
-  └──────────────────────┘
-```
-
-Si al insertarlo la señal no cae en el GPIO correcto, girar el módulo 180°.  
-Lo importante es que el pin de **señal** coincida con el GPIO correspondiente.
-
-### Por qué D11 para TX (no D3) en Arduino Uno
-
-IRremote genera la portadora de **38 kHz** con el **Timer2** del ATmega328P,  
-que tiene dos salidas hardware válidas:
-
-| Salida Timer2 | Pin Arduino | Estado en este diseño |
-|---------------|-------------|----------------------|
-| OC2B | **D3** | No disponible: D3 queda como GND/VCC simulado del bloque RX |
-| OC2A | **D11** | Elegido: bloque propio sin superposición |
-
-El módulo RX necesita señal en **D2** (INT0, único pin de interrupción externa en Uno).  
-Su bloque de 3 pines ocupa `{D2, D3, D4}` — D3 queda fijo como VCC/GND simulado.  
-Por eso TX usa **D11** (OC2A), con bloque `{D11, D12, D13}`. Sin conflicto. ✓
-
-> [!NOTE]
-> D13 tiene el LED integrado del Arduino. Al configurarlo HIGH (VCC simulado), ese LED
-> quedará encendido permanentemente. Solo cosmético, no afecta el protocolo.
+El orden de las patas varía entre fabricantes: hay que leer la serigrafía del módulo y
+verificar que la señal caiga en el pin de señal y que VCC y GND no queden invertidos
+(ver [bitácora 2.3](bitacora.md#23-alimentación-simulada-directa-sin-jumpers-y-polaridad)).
 
 ---
 
-## Nodo Monitor — ESP32 Wemos D1 R32
+## Nodos A y B: Arduino Uno
 
-### Pinout usado
+| Pin | Función | Configuración |
+|-----|---------|---------------|
+| D3  | TX IR: señal del emisor (`S`) | `IrSender` (OC2B, Timer2) |
+| D4  | TX IR: VCC (`[medio]`) | `OUTPUT HIGH` |
+| D5  | TX IR: GND (`-`) | `OUTPUT LOW` |
+| D8  | RX IR: señal del receptor (`Y`) | `IrReceiver` |
+| D9  | RX IR: VCC (`R`) | `OUTPUT HIGH` |
+| D10 | RX IR: GND (`G`) | `OUTPUT LOW` |
 
-| Pin físico (Wemos label) | GPIO ESP32 | Función IREthernet |
-|--------------------------|------------|--------------------|
-| TX2 / D10 | GPIO 17 | IR TX señal (emisor) |
-| RX2 / D9  | GPIO 16 | IR RX señal (receptor) |
-| GND | GND | GND módulos IR |
-| 5V | — | VCC módulos IR |
+### Por qué D3 para TX
+
+IRremote genera la portadora de **38 kHz** con el **Timer2** del ATmega328P. En el Uno,
+la librería saca el PWM siempre por **OC2B = D3**, sin importar el pin que se le pase a
+`IrSender.begin()`. Con el emisor en D11 (diseño original) no salía la portadora (ver
+[bitácora 2.2](bitacora.md#22-capa-física-el-mito-del-pin-d11-y-el-hardware-timer2)).
+
+El receptor no necesita un pin de interrupción externa: IRremote muestrea la entrada con
+un timer, así que D8 funciona.
+
+---
+
+## Nodo C: ESP32 Wemos D1 R32
+
+Mismo esquema que los Uno: los dos módulos se alimentan desde GPIO, en dos bloques de
+tres pines consecutivos del header digital.
+
+| GPIO | Función | Configuración |
+|------|---------|---------------|
+| IO26 | TX IR: GND (`-`) | `OUTPUT LOW` |
+| IO25 | TX IR: VCC (`[medio]`) | `OUTPUT HIGH` |
+| IO17 | TX IR: señal del emisor (`S`) | `IrSender` (RMT) |
+| IO16 | RX IR: señal del receptor (`Y`) | `IrReceiver` |
+| IO27 | RX IR: VCC (`R`) | `OUTPUT HIGH` |
+| IO14 | RX IR: GND (`G`) | `OUTPUT LOW` |
+
+Al arrancar, el firmware lo confirma en el banner:
+`[IRETH] Iniciado. addr=0x3 sendPin=17 recvPin=16`.
 
 > [!WARNING]
-> Los GPIO del ESP32 entregan **~12 mA máximo** por pin (vs 40 mA en Arduino Uno).
-> El receptor IR consume ~1 mA (OK), pero el emisor puede consumir 20–30 mA (excede el límite).
-> **Para el ESP32:** conectar VCC y GND de los módulos a los pines físicos **5V y GND**
-> del Wemos D1 R32. Solo usar GPIO para la señal IR.
-
-### Esquema de conexión
-
-```
-Emisor IR:
-  VCC  → Pin 5V del Wemos D1 R32
-  GND  → Pin GND
-  DATA → GPIO17 (TX2)
-
-Receptor IR:
-  VCC  → Pin 5V del Wemos D1 R32
-  GND  → Pin GND
-  DATA → GPIO16 (RX2)
-```
-
----
-
-## Nodo Sensor — Arduino Uno/Nano
-
-### Pinout usado (módulos de 3 pines consecutivos)
-
-| Pines Arduino | Módulo / Función | Configuración |
-|---------------|------------------|---------------|
-| D2 | RX IR — Señal receptor | `IrReceiver` (INT0) |
-| D3 | RX IR — GND simulado | `OUTPUT LOW` |
-| D4 | RX IR — VCC simulado | `OUTPUT HIGH` |
-| D11 | TX IR — Señal emisor | `IrSender` (OC2A) |
-| D12 | TX IR — GND simulado | `OUTPUT LOW` |
-| D13 | TX IR — VCC simulado | `OUTPUT HIGH` |
-| D7 | DHT11 DATA | Digital |
-| A0 | LDR (divisor de tensión) | Analógico |
-
-### Esquema de conexión
-
-```
-Receptor IR (bloque pines D2-D3-D4):
-  Si módulo [S, -, +]: clavar directamente en D2, D3, D4
-  Si módulo [+, -, S]: clavar invertido (D4=VCC, D3=GND, D2=señal)
-
-Emisor IR (bloque pines D11-D12-D13):
-  Si módulo [S, -, +]: clavar en D11, D12, D13
-  Si módulo [+, -, S]: clavar invertido (D13=VCC, D12=GND, D11=señal)
-
-DHT11:
-  VCC  → 5V
-  GND  → GND
-  DATA → D7 (+ resistencia pull-up 10kΩ a VCC)
-
-LDR (divisor de tensión a GND):
-  ┌── 5V
-  │
-  ├── LDR ──┬── A0
-            │
-           10kΩ
-            │
-           GND
-```
-
----
-
-## Nodo Actuador — Arduino Uno/Nano
-
-### Pinout usado (módulos de 3 pines consecutivos)
-
-| Pines Arduino | Módulo / Función | Configuración |
-|---------------|------------------|---------------|
-| D2 | RX IR — Señal receptor | `IrReceiver` (INT0) |
-| D3 | RX IR — GND simulado | `OUTPUT LOW` |
-| D4 | RX IR — VCC simulado | `OUTPUT HIGH` |
-| D11 | TX IR — Señal emisor | `IrSender` (OC2A) |
-| D12 | TX IR — GND simulado | `OUTPUT LOW` |
-| D13 | TX IR — VCC simulado | `OUTPUT HIGH` |
-| D7 | Control relay (HIGH = activado) | `OUTPUT` |
-
-### Esquema de conexión
-
-```
-Receptor IR (bloque D2-D3-D4): igual que Nodo Sensor
-Emisor IR (bloque D11-D12-D13): igual que Nodo Sensor
-
-Relay 5V:
-  VCC  → 5V
-  GND  → GND
-  IN   → D7
-```
-
-> [!NOTE]
-> Si el relay consume más de 40 mA (límite del pin Arduino), usar un transistor NPN (BC547 o similar)
-> entre D7 y el IN del relay para amplificar la corriente.
+> Los GPIO de la ESP32 trabajan a **3,3 V** y se recomienda no pasar de ~20 mA por pin
+> (máximo absoluto 40 mA). El receptor consume ~1 mA. El emisor, alimentado desde IO25,
+> enciende el LED con 3,3 V en lugar de 5 V: funciona (validado en las pruebas del
+> 2026-10-25), pero es esperable que **emita con menos alcance** que un Uno. Esto se
+> verifica en el escenario E1 del [plan de pruebas](plan_pruebas.md). Si el alcance no
+> alcanza, la alternativa es alimentar el emisor desde el pin **5V** de la placa con
+> cables y dejar en IO17 solo la señal.
 
 ---
 
@@ -178,28 +93,31 @@ Relay 5V:
 
 ```
       ┌──────────────────────────────────────┐
-      │          Canal IR (broadcast)         │
-      │    (todos ven todos los mensajes)     │
+      │          Canal IR (broadcast)        │
+      │    (todos ven todos los mensajes)    │
       └──────────────────────────────────────┘
-              ↑            ↑           ↑
-         TX/RX IR      TX/RX IR    TX/RX IR
-              │            │           │
-    ┌─────────┴──┐  ┌──────┴──┐  ┌────┴────────┐
-    │ ESP32      │  │ Arduino │  │ Arduino     │
-    │ Monitor    │  │ Sensor  │  │ Actuador    │
-    │ addr: 0x1  │  │addr:0x2 │  │ addr: 0x3  │
-    └────────────┘  └─────────┘  └────────────┘
+              ↑            ↑            ↑
+         TX/RX IR      TX/RX IR     TX/RX IR
+              │            │            │
+    ┌─────────┴──┐  ┌──────┴─────┐  ┌───┴────────┐
+    │ Nodo A     │  │ Nodo B     │  │ Nodo C     │
+    │ Arduino Uno│  │ Arduino Uno│  │ ESP32      │
+    │ addr: 0x1  │  │ addr: 0x2  │  │ addr: 0x3  │
+    └────────────┘  └────────────┘  └────────────┘
 ```
 
 ---
 
 ## Notas sobre el medio IR
 
-- **Alcance efectivo:** 50–100 cm en condiciones normales de interior con alineación directa.
-  Con reflexión en superficies blancas puede extenderse, pero la confiabilidad baja.
-- **Interferencias:** luz solar directa y lámparas fluorescentes generan ruido en 38 kHz.
-  Recomendado hacer pruebas en ambiente controlado o con los módulos apuntados entre sí.
-- **Half-duplex:** un nodo no puede emitir y recibir simultáneamente. El protocolo CSMA/CA
-  maneja esto con períodos de escucha antes de transmitir.
-- **Velocidad:** cada paquete NEC tarda ~67 ms. Una trama IREthernet de 4 bytes de payload
-  ocupa ~5 paquetes NEC ≈ 400–600 ms totales (incluyendo gaps entre paquetes).
+- **Alcance:** todavía no medido. Las pruebas del 2026-10-25 se hicieron con los nodos a
+  distancia muy corta y mirándose entre sí. La caracterización es el escenario E1.
+- **Interferencias:** la luz solar directa y las lámparas fluorescentes generan ruido en
+  38 kHz. Conviene probar en un ambiente controlado (escenario E5).
+- **Half-duplex:** un nodo no puede emitir y recibir al mismo tiempo. CSMA/CA escucha el
+  canal antes de transmitir y el NAV lo reserva mientras dura el ACK.
+- **Velocidad:** cada paquete NEC dura ~67 ms y entre paquetes hay 100 ms de gap, es decir
+  ~170 ms por paquete. Una trama lleva 4 paquetes fijos más uno cada 2 bytes de payload:
+  una trama DATA con 8 bytes (8 paquetes) dura **~1,4 s** y un ACK (4 paquetes) ~0,7 s.
+  El goodput medido en unicast con strings es **~2 B/s** (ver
+  [protocol.md](protocol.md#timing) y [bitácora, sección 5](bitacora.md)).

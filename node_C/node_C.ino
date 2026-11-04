@@ -23,9 +23,9 @@
  *     IO17 -> DAT (Señal TX)
  *
  *   Bloque RECEPTOR (IO16, IO27, IO14):
- *     IO16 -> GND
+ *     IO16 -> OUT (Señal RX)
  *     IO27 -> VCC (OUTPUT HIGH)
- *     IO14 -> OUT (Señal RX)
+ *     IO14 -> GND (OUTPUT LOW)
  *
  * Proyecto: TdP2 2026 — IREthernet
  */
