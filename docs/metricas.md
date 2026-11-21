@@ -2,8 +2,9 @@
 
 Qué medimos para evaluar la comunicación y el protocolo, cómo se define cada métrica, de
 dónde sale y qué valor esperamos. Este documento es la **referencia única** de métricas:
-[plan_pruebas.md](plan_pruebas.md) define los escenarios y la planilla, y
-[nodo_maestro.md](nodo_maestro.md) define cómo se recolectan desde la terminal web.
+[plan_pruebas.md](plan_pruebas.md) define los escenarios y la planilla,
+[nodo_maestro.md](nodo_maestro.md) define el frontend de control y el monitor del canal,
+e [interfaz_serie.md](interfaz_serie.md) dice de qué líneas sale cada contador.
 
 ---
 
@@ -115,7 +116,8 @@ con tres variantes que se eligen por comando:
 1. **ALOHA puro**: sin carrier sense, sin ACK, sin reintentos, instante de inicio
    aleatorio.
 2. **ALOHA ranurado**: igual, pero los inicios alineados a ranuras de `T_trama`,
-   contadas desde el `GO` del nodo maestro (referencia común de tiempo).
+   contadas desde el `GO` (referencia común de tiempo, ver
+   [nodo_maestro.md, sección 6](nodo_maestro.md#6-arranque-coordinado-go)).
 3. **CSMA/CA**: el protocolo completo, tal como está.
 
 Se barre `q` (por ejemplo 0,05; 0,1; 0,2; 0,33; 0,5; 0,8) para obtener entre 6 y 8
@@ -131,8 +133,8 @@ puntos de la curva `S(G)` por variante.
 | **Equidad** | Índice de Jain sobre las tramas entregadas por cada emisor: `J = (Σ x_i)² / (N · Σ x_i²)`. Vale 1 con reparto perfecto y `1/N` si un nodo acapara el canal. | 0–1 | `txOk` de cada emisor | > 0,95 (ningún nodo en inanición) |
 | **Efecto captura** | Con dos emisores que colisionan a propósito (ver abajo), fracción de colisiones en que el testigo igual decodifica correctamente **una** de las dos tramas: `capturas / colisiones`. Muestra si el receptor "se engancha" con la señal más fuerte. | % | testigo, contador nuevo `rxBySrc[]` | Depende de la diferencia de potencia recibida |
 
-**Medición del efecto captura.** El nodo maestro configura dos emisores en modo ALOHA
-ranurado con `q = 1` (transmiten en todas las ranuras), así que **todas** las tramas
+**Medición del efecto captura.** Dos emisores en modo ALOHA ranurado con `q = 1`,
+arrancados con un `GO` (transmiten en todas las ranuras), así que **todas** las tramas
 colisionan. El tercer nodo es testigo y cuenta cuántas tramas válidas recibe de cada
 emisor (`rxBySrc[]`). `capturas = rxBySrc[A] + rxBySrc[B]`, `colisiones = ranuras`.
 Se repite variando la distancia de uno de los emisores al testigo, para relacionar la
@@ -181,20 +183,25 @@ Contadores y modos que hay que **agregar** para cubrir las métricas de este doc
 | `rxBySrc[4]`: tramas válidas recibidas por origen | Efecto captura, equidad vista por el testigo | 8 B |
 | `backoffMs` (uint32): tiempo acumulado en backoff y NAV | Tiempo en backoff | 4 B |
 | Histograma de latencia por mensaje (8 cubetas de 2 s) | Latencia p95 y máxima | 16 B |
-| `uptime_ms` en el reporte | Estabilidad | 0 (ya existe `millis()`) |
 | Modo de carga `L <modo> <q> <n>` (ALOHA puro, ranurado, CSMA) | Throughput vs carga | — |
 | Modo testigo `W` (solo escucha, no transmite ni envía ACK) | Efecto captura, testigo rotativo | — |
 
+En el nodo C, el **observador del canal** ya da por enlace los DATA, retransmisiones,
+ACK, ACK perdidos y la latencia DATA → ACK, además de la ocupación del canal y las
+tramas rotas por motivo ([interfaz_serie.md, sección 4](interfaz_serie.md#4-observador-del-canal-solo-c)).
+Cubre `rxBySrc[]` cuando C es el testigo.
+
 ## 9. Cómo se obtienen
 
-1. **Desde la terminal web del nodo maestro** (forma principal, ver
-   [nodo_maestro.md](nodo_maestro.md)): `@* R` pone los contadores en cero en los tres
-   nodos, se configura y lanza la corrida, y al terminar `@* S` trae los contadores de
-   los tres nodos. La interfaz calcula las métricas derivadas de las secciones 3 a 6 y
-   agrega una fila a la planilla en CSV.
-2. **Por monitor serie** (respaldo): los mismos comandos (`R`, `T`, `S`) en cada nodo, y
-   las métricas se calculan a mano desde las líneas `[TEST] fin`, `[STATS]` y
-   `[APPSTATS]`.
+1. **Desde el frontend de control de cada nodo** (forma principal, ver
+   [nodo_maestro.md](nodo_maestro.md)): `R` en cada nodo, configuración, y la corrida con
+   `T` (o `P` en cada emisor y un `G` para arrancarlas juntas). Al terminar, `S` en los
+   receptores. Cada frontend calcula las métricas de su nodo y exporta su fila en CSV;
+   las filas de los nodos de una corrida se juntan en la planilla.
+2. **Desde el monitor del canal (C):** ocupación, colisiones (tramas rotas),
+   retransmisiones y ACK perdidos vistos desde C.
+3. **Por monitor serie** (respaldo): los mismos comandos, y las métricas se calculan a
+   mano desde las líneas `[TEST] fin`, `[STATS]` y `[APPSTATS]`.
 
 Cada punto de medición se repite **3 veces** y se informa media y dispersión (mínimo y
 máximo, o desvío estándar). Las condiciones (distancia, ángulo, superficie, iluminación)

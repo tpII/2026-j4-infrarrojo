@@ -175,6 +175,23 @@ Solo la ESP32, de nuevo en **COM13** (cable micro-USB nuevo). A y B sin cambios.
   port`) antes de escribir. A **115200 baud** funcionó las dos veces (16 s y 58 s). Usar 115200
   con este cable.
 
+## 2026-11-05 — C vuelve al firmware de `main` para una demo
+
+Para mostrar la versión sin WiFi, se compiló `node_C` desde `main` (protocolo de la
+iteración 5, sin nada del nodo maestro) y se flasheó en **COM11** a 115200 baud.
+Arranque verificado: banner sin líneas `[SYS]` ni `[WEB]`, sin brownout.
+
+| Nodo | Tamaño | sha256 del `.bin` |
+|------|--------|-------------------|
+| C | 312954 B (23 %) | `bfbb6f5be4d64472ed35ac34b5e9fd519188525ec82b5756fb9f48f331871643` |
+
+Mismo tamaño que la iteración 5 del 2026-10-25. El hash difiere porque la ESP32 guarda
+en el binario la fecha y hora de compilación. A y B no se tocaron.
+
+**Estado actual de las placas:** C tiene el firmware de `main`. Para seguir en
+`feature/nodo-maestro` hay que flashear los tres nodos con la versión de esa rama
+(el GO cambia la librería, así que A y B también).
+
 ### Herramientas auxiliares
 
 - En `C:\Users\estan\irb-tools`, fuera de `%TEMP%`: venv con pyserial, copia de

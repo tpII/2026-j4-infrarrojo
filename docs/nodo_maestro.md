@@ -1,222 +1,189 @@
-# Nodo Maestro (ESP32) — Terminal centralizada por WiFi
+# Monitor del canal (ESP32) y control de los nodos
 
 > [!NOTE]
-> Diseño para la próxima etapa: **todavía no está implementado**. Reemplaza a la red
-> auxiliar cableada de [red_auxiliar.md](red_auxiliar.md) como mecanismo de monitoreo.
+> Rediseño del 2026-11-21. Reemplaza al "nodo maestro" que manejaba los tres nodos desde
+> una sola terminal enviando comandos y reportes por IR. El nombre del archivo se mantiene
+> para no romper los enlaces. El historial de la decisión está en la sección 9.
 
 ---
 
 ## 1. Objetivo
 
-Manejar los tres nodos desde **una sola terminal**, servida por la ESP32 (nodo C, `0x3`)
-por WiFi y accesible desde cualquier navegador (PC o celular). Desde esa terminal se
-puede:
+Cada nodo funciona conectado a **un dispositivo distinto** y se maneja desde ese
+dispositivo. Ninguno depende de los otros para ser configurado. Sobre eso se agregan dos
+herramientas independientes:
 
-- ver el estado de los tres nodos (vivo o no alcanzable, modo, contadores);
-- enviar a cualquier nodo los mismos comandos que hoy se escriben en cada monitor serie
-  (`R`, `M`, `C`, `T`, `S`, …);
-- lanzar corridas de prueba coordinadas (varios emisores arrancando a la vez);
-- recolectar los contadores de los tres nodos y calcular las
-  [métricas](metricas.md) en un solo lugar.
+1. **Frontend de control** (uno por nodo): reemplaza al monitor serie del Arduino IDE.
+2. **Monitor del canal** (en el nodo C): muestra lo que pasa en la comunicación, sin
+   intervenir.
 
-Hoy cada prueba requiere tres monitores serie y tres cables USB, y los arranques
-"simultáneos" se hacen a mano.
+Además, para los escenarios que necesitan que varios nodos arranquen a la vez, cualquier
+nodo puede emitir un **GO**, una única trama broadcast.
 
-## 2. Plano de gestión, no plano de datos
+## 2. Principio: observar, no gestionar
 
-El nodo maestro **centraliza la gestión y la observación**, no el acceso al medio:
-
-| Plano | Qué viaja | Quién decide | Cambia con el nodo maestro |
-|-------|-----------|--------------|----------------------------|
+| Plano | Qué viaja | Quién decide | Cambia con este diseño |
+|-------|-----------|--------------|------------------------|
 | **Datos** | Mensajes entre nodos | Cada nodo, por CSMA/CA distribuido | **No.** Sigue siendo peer-to-peer. |
-| **Gestión** | Comandos, configuración, contadores | El nodo maestro | Sí: se centraliza en la ESP32. |
+| **Control** | Comandos y contadores | Cada nodo, desde su propio frontend por USB | No viaja por IR. |
+| **Observación** | Lo que pasa por el canal | El nodo C, que escucha | Sale por WiFi, **fuera de banda**. |
 
-Esto conserva el objetivo central del proyecto: pasar de la arquitectura maestro-esclavo
-del año anterior a un medio compartido sin coordinador. La ESP32 es "maestra" de la
-terminal, no del canal: no asigna turnos ni arbitra transmisiones.
+El canal IR solo lleva tráfico de datos (más un GO opcional antes de una corrida). No
+hay comandos ni reportes por IR que ensucien lo que se quiere medir, y no hay ningún
+coordinador: la ESP32 escucha y muestra, no arbitra.
 
 ## 3. Arquitectura
 
 ```
-   PC / celular (navegador)
-            │
-            │  WiFi (HTTP + WebSocket)      ← fuera de banda, no toca el canal IR
-            ▼
-   ┌─────────────────────────┐
-   │  ESP32 — Nodo C (0x3)   │
-   │  Core 0: WiFi, servidor │
-   │  Core 1: IREthernet     │
-   └────────────┬────────────┘
-                │  IR (comandos y reportes de gestión, en banda)
-       ┌────────┴─────────┐
-       ▼                  ▼
-  Nodo A (0x1)       Nodo B (0x2)
-  Arduino Uno        Arduino Uno
+  PC 1 (Chrome/Edge)      PC 2 (Chrome/Edge)      PC 3 / celular (navegador)
+  frontend de control     frontend de control     monitor del canal
+        │ USB (Web Serial)      │ USB                    │ WiFi (WebSocket)
+        ▼                       ▼                        ▼
+   Nodo A (0x1)            Nodo B (0x2)       ┌──────────────────────────┐
+   Arduino Uno             Arduino Uno        │ ESP32 — Nodo C (0x3)     │
+        ▲                       ▲             │ Core 1: IREthernet +     │
+        │                       │             │         observador       │
+        └──────── canal IR ─────┴─────────────│ Core 0: WiFi y servidor  │
+                 (datos y GO)                 └──────────────────────────┘
 ```
 
-Los Uno no tienen WiFi, así que el tramo ESP32 → Uno usa el **mismo canal IR**, con
-mensajes de gestión de la capa de aplicación (sección 6). No hace falta hardware nuevo.
+C también se puede manejar por USB con el mismo frontend de control que A y B.
 
-El tráfico de gestión ocupa el canal que se quiere medir, así que se restringe a fases
-fuera de la medición (sección 7).
+## 4. Frontend de control (a cargo de otro integrante)
 
-## 4. WiFi
+- **Un solo archivo HTML** autocontenido (CSS y JS adentro), que se descarga una vez y
+  se abre con doble clic en Chrome o Edge. No hay servidor, no se instala nada y
+  funciona sin Internet.
+- Se conecta al nodo por USB con **Web Serial**. La primera vez el navegador pide
+  elegir el puerto (regla de seguridad del navegador); después reconecta solo al
+  enchufar un nodo ya autorizado.
+- Reconoce qué nodo es por el banner (`Nodo 0x1`, `0x2`, `0x3`) y se adapta.
+- Ofrece todos los comandos del monitor serie (botones y formularios, más una caja de
+  comando libre), muestra el log, los contadores y exporta CSV.
+- **No requiere cambios en el firmware:** interpreta lo que los nodos ya imprimen.
 
-| Parámetro | Valor |
-|-----------|-------|
-| Modo por defecto | **Punto de acceso (AP)**: no depende de la red de la facultad |
-| SSID | `IREthernet-C` (clave WPA2 configurable en el sketch) |
-| Dirección | `http://192.168.4.1` |
-| Modo alternativo | Estación (STA) en la red del laboratorio, con mDNS `irethernet.local` |
-| Clientes | Hasta 4 navegadores a la vez (todos ven el mismo estado) |
-| Potencia de TX | 8,5 dBm (`WIFI_TX_POWER`): menos consumo y menos RF cerca del receptor IR |
-| Arranque tras brownout | Sin WiFi (el nodo IR funciona igual); RESET reintenta. Ver [bitácora 2.13](bitacora.md#213-brownout-de-la-esp32-al-encender-el-wifi) |
+**Por qué no puede servirlo el propio nodo:** para la PC, un Arduino Uno por USB es solo
+un puerto serie; no puede presentarse como servidor web ni como pendrive (lo decide el
+chip USB de la placa, no el firmware). Además quedan ~6 KB de flash libres. La ESP32 sí
+podría servirlo por WiFi, pero Web Serial no funciona en páginas `http://` (exige HTTPS
+o un archivo local), así que el archivo se usa descargado.
 
-## 5. Interfaz web
+**Pendiente de verificar:** que Chrome y Edge permitan Web Serial en un archivo abierto
+con doble clic (`file://`). Si no, la alternativa es publicarlo en GitHub Pages (HTTPS).
 
-Una página servida desde la memoria flash de la ESP32, con cuatro secciones:
+Formato de los comandos y de todo lo que imprimen los nodos:
+[interfaz_serie.md](interfaz_serie.md).
 
-1. **Estado de los nodos**: una tarjeta por nodo con dirección, último contacto, modo
-   (normal, testigo, carga) y contadores del último reporte. Un nodo que no responde
-   tras `MAX_RETRY` se marca **no alcanzable**, lo que en sí es información del canal.
-2. **Terminal**: una línea de comando con selector de destino (A, B, C, Todos). Los
-   comandos son los mismos del monitor serie, precedidos por el nodo:
+## 5. Monitor del canal (nodo C)
 
-   | Ejemplo | Efecto |
-   |---------|--------|
-   | `@C S` | Contadores de la ESP32 (local, inmediato) |
-   | `@A M Hola fondo norte` | Carga un string en el nodo A |
-   | `@A T 2 5` | El nodo A le manda 5 mensajes a B |
-   | `@* R` | Contadores en cero en los tres nodos |
-   | `@* S` | Trae los contadores de los tres nodos |
-   | `GO 3` | Arranque coordinado de las corridas configuradas, en 3 s |
+### Qué informa
 
-3. **Registro**: la salida de la ESP32 en tiempo real por WebSocket (las mismas líneas
-   `[IRETH]`, `[APP]`, `[TEST]` que hoy se ven por serie), con marca de tiempo.
-4. **Resultados**: tabla con una fila por corrida y las métricas derivadas ya calculadas
-   ([metricas.md](metricas.md)), exportable a CSV con las columnas de la
-   [planilla](plan_pruebas.md#5-planilla-de-registro).
+C escucha todo lo que llega a su receptor, sea o no para ella, y lo publica por WiFi:
 
-## 6. Protocolo de gestión sobre IR
+- cada trama: origen, destino, tipo (DATA o ACK), SEQ, largo, bit MORE, copia de
+  broadcast, inicio y duración;
+- **retransmisiones** (mismo origen, destino y SEQ otra vez), distinguiendo si C había
+  visto el ACK (entonces el ACK no llegó al emisor);
+- ACK asociados a su DATA, con la latencia DATA → ACK; ACK huérfanos;
+- **tramas rotas** (preámbulo sin trama completa) con el motivo: indican colisiones o
+  ruido;
+- **señales sueltas** que no son inicio de trama: controles remotos, lámparas, restos;
+- sus propias tramas (mientras transmite está sorda);
+- un resumen periódico: ocupación del canal, errores por motivo y contadores por enlace.
 
-Se agregan dos tipos de mensaje a la **capa de aplicación** (el primer byte del payload,
-como `APP_PING` o `APP_FRAG_*`). La librería `IREthernet` no cambia: los mensajes de
-gestión son DATA unicast con ACK y reintentos como cualquier otro.
+Formato exacto: [interfaz_serie.md, sección 4](interfaz_serie.md#4-observador-del-canal-solo-c).
 
-| Tipo | Valor | Dirección | Contenido |
-|------|-------|-----------|-----------|
-| `APP_CMD` | `0x50` | Maestro → nodo | Comando de texto, igual al del monitor serie (`T 2 5`). Si no entra en una trama (6 bytes de texto), se fragmenta como los strings. |
-| `APP_REPORT` | `0x51` | Nodo → maestro | Contadores en binario (tabla de abajo), fragmentado. |
+### Límites
 
-**Seguridad básica:** los nodos solo ejecutan `APP_CMD` cuyo origen sea `0x3`. Un
-comando de otro origen se descarta y se cuenta.
+- **Solo ve lo que le llega.** Si A y B se comunican fuera de su alcance (nodo oculto,
+  E6), C no se entera. Muestra "el canal visto desde C".
+- **Mientras transmite está sorda**, como cualquier nodo half-duplex. Para observar sin
+  huecos, C no debe participar de la corrida.
+- **No ve el estado interno de A y B** (backoff, esperas, por qué abortaron): eso lo
+  muestra el frontend de control de cada uno.
 
-**Ejecución en el nodo remoto:** al reensamblar un `APP_CMD`, el nodo llama a la misma
-`processCommand()` que usa el monitor serie, así que el comportamiento es idéntico venga
-el comando de la terminal o del USB. Lo que el nodo imprime por serie no viaja por IR
-(sería demasiado lento); el maestro recibe solo el `APP_REPORT`.
-
-**Formato de `APP_REPORT` (32 bytes):**
-
-| Bytes | Campo |
-|-------|-------|
-| 0 | Versión del formato |
-| 1 | Dirección del nodo |
-| 2–5 | `uptime_ms` |
-| 6–23 | `Stats`: `txFrames`, `txRetries`, `txOk`, `txFail`, `deferrals`, `rxData`, `rxDup`, `rxErrors`, `rxOthers` (9 × uint16) |
-| 24–27 | `msgsOk`, `msgsDropped` (2 × uint16) |
-| 28–29 | `dataRx` |
-| 30–31 | `ok` de la última corrida `T` |
-
-La duración de la última corrida y los contadores nuevos de
-[metricas.md, sección 8](metricas.md#8-contadores-disponibles-y-a-agregar) se agregan en
-una versión 2 del formato.
-
-**Costo en el canal** (con ~1,4 s por trama más cesión del canal):
-
-| Operación | Tramas | Tiempo aproximado |
-|-----------|--------|-------------------|
-| Comando corto (`R`, `S`, `T 2 5`) | 1 | 2–3 s |
-| Comando con string (`M` de 16 B) | 4 | 6–8 s |
-| Reporte de un nodo (32 B) | 6 | 9–11 s |
-| `@* S` (reporte de A y B) | 12 + 2 comandos | 25–30 s |
-
-Es lento pero aceptable, porque la gestión ocurre fuera de la medición.
-
-## 7. Fases de una corrida
-
-```
- CONFIG ──► GO ──► RUN ──► COLLECT
-```
-
-1. **CONFIG**: el maestro manda a cada nodo su configuración (`R`, `M`, el modo y la
-   corrida pendiente `T <d> <n>`, que queda armada sin arrancar).
-2. **GO**: el maestro emite un broadcast `GO <segundos>`. Todos los nodos arrancan su
-   corrida a la vez, a los `<segundos>` de recibirlo. El `GO` es además la **referencia
-   común de tiempo**: cada nodo guarda su `millis()` al recibirlo y todas las marcas de
-   tiempo de la corrida se expresan relativas a ese instante. Es lo que necesitan el
-   modo ALOHA ranurado y el arranque simultáneo de E6 y E7.
-3. **RUN**: **el maestro no emite tráfico de gestión.** Puede participar como un nodo
-   más o quedar como testigo (solo escucha). La terminal web sigue mostrando el
-   registro local de la ESP32 por WiFi, que no toca el canal IR.
-4. **COLLECT**: el maestro pide `APP_REPORT` a cada nodo, lo suma a su propio reporte y
-   calcula las métricas.
-
-**Precisión de la referencia de tiempo.** El broadcast se emite 3 veces; un nodo que se
-pierde la primera copia arrancaría ~1,4 s tarde. Para corregirlo se usan los bits 1–2 del
-campo FLAGS (hoy reservados) como índice de copia: el receptor resta `índice × duración
-de la copia` al instante de recepción. Es el único cambio necesario en la librería. La
-precisión resultante queda en el orden de algunos milisegundos (lo que tarda
-`IRremote` en entregar el paquete decodificado), suficiente frente a ranuras de 200 ms o
-más.
-
-## 8. Implementación en la ESP32
+### Implementación
 
 | Aspecto | Decisión |
 |---------|----------|
-| Multitarea | FreeRTOS. **Core 1**: tarea IREthernet (el `loop()` de Arduino, que ya corre en una tarea fijada al core 1: recepción, `send()` bloqueante, comandos). **Core 0**: tarea `web` con WiFi y servidor (el WiFi y lwIP del core ESP32 también están fijados al core 0). |
-| Comunicación entre tareas | Dos colas: comandos (web → IR) y líneas de registro (IR → web, ring buffer de 200 líneas de hasta 160 bytes, protegido con `portMUX`). La tarea IR nunca espera a la red: si la web se atrasa, se pisan las líneas más viejas y la página avisa cuántas se perdieron. |
-| Servidor | `WebServer` (puerto 80) + `WebSocketsServer` (arduinoWebSockets 2.7.2, puerto 81). HTML y JS embebidos en flash (sin SPIFFS para simplificar el flasheo). |
-| Registro | En el sketch, `#define Serial Log`: `Log` es un `Stream` que escribe en el UART **y** arma las líneas del ring buffer, así no hay que tocar cada línea de log. La librería imprime a través de `IREthernetLogOut` (solo en ESP32, por defecto `&Serial`), que el sketch apunta a `Log`; en los Uno el binario no cambia. |
-| Nodo local | Los comandos `@C` se ejecutan con la misma `processCommand()`, sin pasar por IR. |
+| Librería | `setObserver(fn)`: la librería llama a `fn` con cada evento (trama recibida de cualquier destino, trama propia, trama rota con motivo, señal suelta), con marcas de tiempo. Solo existe en ESP32 (`IRETH_OBSERVER`): en los Uno no ocupa memoria. |
+| Sketch de C | El callback solo encola (32 eventos). El análisis (clasificar retransmisiones, asociar ACK, contadores por enlace) y la impresión se hacen desde el `loop()` y entre mensajes de una prueba, para no demorar la recepción ni los ACK. |
+| Salida | Líneas `[OBS]`, `[CHAN]`, `[CHAN-ERR]` y `[LINK]` por serie y por WebSocket. `O` imprime el resumen, `O 0` / `O 1` apaga o prende las líneas por evento, `R` reinicia la ventana. |
+| Multitarea | FreeRTOS. **Core 1**: tarea IREthernet (el `loop()` de Arduino). **Core 0**: tarea `web` con WiFi y servidor (el WiFi y lwIP del core ESP32 también están fijados al core 0). |
+| Registro | En el sketch, `#define Serial Log`: `Log` escribe en el UART **y** arma las líneas de un ring buffer (200 líneas de hasta 160 bytes, protegido con `portMUX`). La librería imprime a través de `IREthernetLogOut` (solo ESP32). La tarea IR nunca espera a la red: si la web se atrasa, se pisan las líneas más viejas. |
+| Servidor | `WebServer` (puerto 80) + `WebSocketsServer` (arduinoWebSockets 2.7.2, puerto 81), heartbeat de 15 s. HTML embebido en flash (sin sistema de archivos). |
+| Página | Hoy sirve un visor de log simple. La interfaz del monitor (a cargo de otro integrante) lo reemplaza. |
 
-## 9. Cambios en los nodos Arduino
+### WiFi
 
-- En `handleFragment()`/`handleFrame()`: si el mensaje es `APP_CMD` y viene de `0x3`,
-  ejecutar `processCommand()` con el texto.
-- Nuevo `sendReport()` que arma los 32 bytes y los envía fragmentados a `0x3`.
-- Corrida pendiente: `T` recibido por gestión queda armado y arranca con el `GO`.
-- Comprobar en `runTest()` si llegó un `APP_CMD` de aborto entre mensajes (hoy solo
-  se puede abortar por serie con `X`).
-- RAM estimada: ~60 bytes extra (buffer del reporte y estado de la corrida). El Uno
-  tiene 2 KB; conviene medir el uso actual con el reporte de compilación antes de
-  agregarlo.
+| Parámetro | Valor |
+|-----------|-------|
+| Modo | **Punto de acceso (AP)**: no depende de la red de la facultad |
+| SSID / clave | `IREthernet-C` / `irethernet` (en el sketch) |
+| Dirección | `http://192.168.4.1` (página), `ws://192.168.4.1:81/` (datos) |
+| Clientes | Hasta 4 dispositivos a la vez |
+| Potencia de TX | 8,5 dBm (`WIFI_TX_POWER`): menos consumo y menos RF cerca del receptor IR |
+| Arranque tras brownout | Sin WiFi (el nodo IR funciona igual); RESET reintenta. Ver [bitácora 2.13](bitacora.md#213-brownout-de-la-esp32-al-encender-el-wifi) |
 
-## 10. Riesgos
+## 6. Arranque coordinado (GO)
+
+Algunos escenarios necesitan que varios nodos empiecen a transmitir a la vez: E7
+(contención), E7b (ALOHA ranurado, que además necesita un reloj común) y E11.
+
+1. En cada nodo, desde su frontend: `M`/`C` y **`P <d> <n>`**, que **arma** la prueba
+   sin arrancarla (`[TEST] armada …`).
+2. En cualquier nodo: **`G [s]`**. Emite una trama broadcast `APP_GO` (`0x52`, con `s`
+   en el segundo byte) y todos los nodos con una prueba armada, incluido el que lo
+   emitió, la arrancan `s` segundos después de la referencia común (3 ≤ `s` ≤ 60).
+3. Cada nodo imprime `[GO] … ref_ms=…` al recibirlo y `[TEST] inicio … t_go_ms=…` al
+   arrancar.
+
+**Referencia común de tiempo:** el fin de la primera copia del broadcast. Un nodo que se
+perdió las primeras copias la calcula con el índice de copia que viaja en FLAGS
+([protocol.md](protocol.md#referencia-de-tiempo-del-broadcast)). Es el único cambio de
+protocolo de este diseño.
+
+**`s` mínimo de 3 s:** las tres copias del GO tardan ~2,1 s después de la primera. Con
+menos, los nodos arrancarían mientras el emisor todavía está mandando copias.
+
+**El GO es la única trama que no es de datos**, y va antes de la medición. Los
+contadores no lo incluyen: cada prueba los pone en cero al arrancar.
+
+## 7. Colisiones ("dos nodos que quieren el canal a la vez")
+
+No hace falta un mecanismo nuevo: el CSMA/CA las evita (carrier sense, NAV, backoff
+aleatorio), las detecta (vence el timeout de ACK) y las resuelve (reintentos con backoff
+exponencial y un límite de intentos, así ningún nodo queda trabado). Explicación
+completa en [protocol.md](protocol.md#qué-pasa-si-dos-nodos-quieren-transmitir-a-la-vez).
+El monitor del canal las hace **visibles**: tramas rotas y retransmisiones en vivo.
+
+## 8. Riesgos
 
 | Riesgo | Mitigación |
 |--------|------------|
-| Las interrupciones del WiFi alteran la decodificación IR en la ESP32 | IR fijado en el core 1, WiFi en el core 0. Se mide con el escenario E12 (mismo enlace con WiFi apagado y encendido). Si hay diferencia, se apaga el envío de registro por WebSocket durante RUN. |
-| Un nodo fuera del alcance IR no se puede gestionar | Se marca no alcanzable en la interfaz; el monitor serie sigue disponible como respaldo. |
-| La gestión es lenta (~10 s por reporte) | Se restringe a CONFIG y COLLECT; durante RUN no hay gestión. |
-| El tráfico de gestión sesga los contadores | `R` se ejecuta al final de CONFIG, justo antes del `GO`, y el reporte se arma antes de enviarse. Así los contadores cubren solo la fase RUN. |
+| El WiFi altera la recepción IR de C | IR en el core 1, WiFi en el core 0. E12 preliminar (2026-11-04): sin efecto sobre la recepción de C. Falta el E12 válido a mitad del alcance, midiendo también C → A. |
+| La impresión del observador demora la recepción en C | El callback solo encola; se imprime fuera de la librería. Si la cola se llena, se descartan eventos y se informa `[OBS] PERDIDOS`. |
+| Referencia del GO corrida si una copia esperó por canal ocupado | Emitir el GO con el canal en silencio (antes de la corrida, que es cuando se usa). |
+| Los relojes de los Uno se separan (resonador cerámico, hasta ±0,5 %) | Alcanza para arrancar juntos. En corridas largas con ranuras de tiempo, repetir el GO. |
+| Web Serial no funciona con el archivo local | Publicar el frontend en GitHub Pages (HTTPS). |
 
-## 11. Alternativa cableada
+## 9. Historia de la decisión
 
-Si E12 mostrara que el WiFi degrada el IR en la ESP32, o si se necesitara el log
-completo de los Uno en tiempo real, se puede reemplazar el tramo IR de gestión por
-**UART** entre cada Uno y la ESP32 (UART1 y UART2), con divisor resistivo de 5 V a
-3,3 V en la línea TX del Uno. Funciona solo con los Uno alimentados desde la fuente
-Step-Down (sin USB conectado, para liberar D0 y D1). La terminal web no cambia: solo
-cambia el transporte de los comandos y los reportes.
+El diseño anterior (2026-10) centralizaba la gestión en C: comandos (`APP_CMD`) y
+reportes de contadores (`APP_REPORT`) viajaban por IR entre C y los Uno, y una sola
+terminal web manejaba los tres nodos. Se abandonó el 2026-11-21 porque:
 
-## 12. Plan de implementación
+- el tráfico de gestión ocupaba el mismo canal que se quiere medir y obligaba a separar
+  fases de configuración y medición;
+- el proyecto tiene que funcionar con cada nodo conectado a un dispositivo distinto;
+- agregaba código a los Uno, que ya usaban el 76 % de la flash.
 
-1. Redirigir el log de la ESP32 a un ring buffer y servir una página con el registro
-   en vivo por WebSocket (sin cambios en los Uno).
-2. Terminal con comandos locales (`@C …`).
-3. `APP_CMD` en los Uno y comandos remotos (`@A …`, `@B …`, `@* …`).
-4. `APP_REPORT` y tabla de resultados con métricas y exportación CSV.
-5. `GO` coordinado con índice de copia en FLAGS.
-6. Modos de carga y testigo ([metricas.md, sección 8](metricas.md#8-contadores-disponibles-y-a-agregar)).
-7. Escenario E12 para validar que el WiFi no perturba el IR.
+Se conservó el registro en vivo por WiFi de C (paso 1 del plan anterior, verificado en
+hardware) y el GO, reducido a una trama.
+
+Antes de esto, la red de medición cableada de [red_auxiliar.md](red_auxiliar.md) también
+se había descartado.
+
+## 10. Plan
+
+Ver [implementacion_nodo_maestro.md](implementacion_nodo_maestro.md).

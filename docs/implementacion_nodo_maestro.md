@@ -1,9 +1,11 @@
-# Implementación del nodo maestro y las métricas — Guía de tareas
+# Monitor del canal, GO y frontends — Guía de tareas
 
-Guía para implementar con Claude Code (u otra persona del grupo) lo diseñado en
-[nodo_maestro.md](nodo_maestro.md) y [metricas.md](metricas.md). Está pensada para
-trabajar **un paso por vez**: cada paso compila, se flashea, se prueba en hardware y se
-documenta antes de pasar al siguiente.
+Guía para implementar lo diseñado en [nodo_maestro.md](nodo_maestro.md) y
+[metricas.md](metricas.md). Se trabaja **un paso por vez**: cada paso compila, se
+flashea, se prueba en hardware y se documenta antes de pasar al siguiente.
+
+> El plan se rehízo el 2026-11-21: los pasos de comandos y reportes por IR del plan
+> anterior se eliminaron (ver [nodo_maestro.md, sección 9](nodo_maestro.md#9-historia-de-la-decisión)).
 
 ---
 
@@ -12,16 +14,17 @@ documenta antes de pasar al siguiente.
 **Leer primero**, en este orden:
 
 1. [nodo_maestro.md](nodo_maestro.md): qué se construye y por qué.
-2. [metricas.md](metricas.md), secciones 8 y 9: contadores y modos a agregar.
-3. [protocol.md](protocol.md): trama, CSMA/CA y parámetros.
+2. [interfaz_serie.md](interfaz_serie.md): comandos y formato de todo lo que imprimen
+   los nodos (es el contrato con los frontends).
+3. [protocol.md](protocol.md): trama, CSMA/CA, FLAGS y referencia de tiempo del
+   broadcast.
 4. [bitacora.md](bitacora.md), sección 2: problemas ya resueltos, para no reintroducirlos.
 5. [registro_flasheo.md](registro_flasheo.md): toolchain, puertos y procedimiento de
    flasheo de la ESP32.
 6. El código: `IREthernet/IREthernet.h`, `IREthernet/IREthernet.cpp`,
    `node_A/node_A.ino`, `node_B/node_B.ino`, `node_C/node_C.ino`.
 
-**Rama de trabajo:** crear `feature/nodo-maestro` a partir de `feature/newProtocol`.
-Un commit por paso.
+**Rama de trabajo:** `feature/nodo-maestro`. Un commit por paso.
 
 ## 1. Entorno
 
@@ -29,148 +32,130 @@ Un commit por paso.
 |----------|-------|
 | `arduino-cli` | 1.5.1 (el del Arduino IDE) |
 | Cores | `arduino:avr` 1.8.8, `esp32:esp32` 3.3.12 |
-| Librerías | IRremote 4.7.1, IREthernet (este repo, carpeta `IREthernet/`) |
+| Librerías | IRremote 4.7.1, WebSockets 2.7.2 (Markus Sattler, solo C), IREthernet (este repo, carpeta `IREthernet/`) |
 | FQBN | `arduino:avr:uno` (A y B), `esp32:esp32:d1_uno32` (C) |
-| Puertos (Windows) | A = COM10, B = COM5, C = COM13 |
-| Monitor multipuerto | `C:\Users\estan\irb-tools` (`mon.py`, `step.py`) |
+| Puertos (Windows) | A = COM10, B = COM5; C cambia según el puerto USB (COM11 o COM13). Identificar siempre por el banner |
+| Monitor multipuerto | `C:\Users\estan\irb-tools` (`mon.py`, `step.py`, `build.sh`) |
 
 **Flasheo de la ESP32:** el circuito de auto-programación del clon no funciona. Hay que
-unir **IO0 con GND**, presionar RESET, flashear, retirar el cable y presionar RESET.
-Claude Code tiene que **pedirle a la persona** que haga eso y esperar la confirmación
-antes de flashear.
+unir **IO0 con GND**; con el cable puesto, `esptool --before default-reset` entra solo en
+modo descarga. Flashear a **115200 baud** (con el cable actual, a más velocidad se
+corta). Después, retirar el cable y resetear. Claude Code tiene que **pedirle a la
+persona** que ponga y saque el cable y esperar la confirmación.
 
 ## 2. Restricciones que no se pueden romper
 
 - **No modificar los tiempos de CSMA/CA** (`IRETH_*_MS`, `CW_*`, `MAX_RETRY`, etc.). Son
   el resultado de las pruebas del 2026-10-25 (bitácora 2.10 a 2.12).
 - **`#include <IRremote.hpp>` solo en `IREthernet.cpp`** (bitácora 2.1).
-- **Los comandos serie actuales siguen funcionando igual** (`B`, `1`, `2`, `3`, `A`,
-  `M`, `C`, `T`, `S`, `R`, `?`, `X`). El monitor serie es el respaldo de la terminal web.
-- **Memoria del Uno:** la versión actual ya usa el 76 % de la flash (24642 B). Antes y
-  después de cada cambio en A y B, anotar el uso de flash y de RAM que informa
-  `arduino-cli compile`. Si la RAM libre baja de ~300 bytes, avisar antes de seguir:
-  hay riesgo de que la pila pise datos y aparezcan fallas intermitentes. Para ahorrar:
-  textos con `F()`, nada de `String` nuevo en los Uno.
-- **La tarea IR de la ESP32 nunca espera a la red.** Si la cola hacia la web está llena,
-  se descartan líneas de registro, no se bloquea el IR.
-- **Durante una corrida (fase RUN) no se emite tráfico de gestión por IR.**
+- **Los comandos serie existentes siguen funcionando igual** y el **formato de las
+  líneas** de [interfaz_serie.md](interfaz_serie.md) no cambia sin actualizar ese
+  documento: los frontends dependen de él.
+- **Memoria del Uno:** hoy 26 172 B de flash (81 %) y 1109 B de RAM libre. Antes y
+  después de cada cambio en A y B, anotar el uso que informa `arduino-cli compile`. Si
+  la RAM libre baja de ~300 bytes, avisar antes de seguir. Para ahorrar: textos con
+  `F()`, nada de `String` nuevo en los Uno.
+- **La tarea IR de la ESP32 nunca espera a la red**, y el callback del observador solo
+  encola: no imprime ni procesa adentro de la librería.
+- **Ningún tráfico de control por IR**, salvo el GO antes de una corrida.
 - Los tres sketches comparten casi todo el código de aplicación. Mantenerlos
   sincronizados: un cambio en la capa de aplicación va en los tres.
 
 ## 3. Pasos
 
-Cada paso indica qué hacer, en qué archivos y cómo se verifica. Un paso está terminado
-cuando se cumplen **todos** sus criterios en hardware.
+### Paso 1 — Registro en vivo por WiFi (solo ESP32) — ✅ hecho
 
-### Paso 1 — Registro en vivo por WiFi (solo ESP32)
+Commits `ee5baf3` y `b50bc01`. Verificado en hardware el 2026-11-04: página en el
+celular, `T 1 10` igual con y sin WiFi, E12 preliminar sin efecto sobre la recepción de
+C ([bitácora 2.13](bitacora.md#213-brownout-de-la-esp32-al-encender-el-wifi)).
 
-**Qué:** la ESP32 levanta un punto de acceso y sirve una página con su registro en vivo.
+### Paso 2 — Observador del canal (librería + C) — implementado, falta hardware
 
-- `node_C.ino`: WiFi en modo AP (SSID `IREthernet-C`, clave en un `#define`),
-  servidor HTTP en el puerto 80 y WebSocket.
-- Mover el `loop()` actual a una tarea FreeRTOS fijada en el **core 1**. WiFi y
-  servidor en el **core 0**.
-- Una función de log que escriba en `Serial` y en un ring buffer (~200 líneas). Una
-  tarea del core 0 vacía el buffer hacia los clientes WebSocket.
-- Página HTML/JS embebida en el sketch (cadena en flash): panel de registro con
-  scroll automático y marca de tiempo.
-- Un `#define WIFI_ENABLED 1` para poder compilar sin WiFi (lo necesita E12).
+**Qué:** C informa todo lo que escucha (ver [nodo_maestro.md, sección 5](nodo_maestro.md#5-monitor-del-canal-nodo-c)).
+
+- Librería: `setObserver()`, eventos RX/TX/ERR/STRAY, solo en ESP32 (`IRETH_OBSERVER`).
+- `node_C.ino`: cola de eventos, análisis por enlace, líneas `[OBS]`/`[CHAN]`/`[LINK]`,
+  comandos `O`, `O 0`, `O 1`.
 
 **Verificación:**
-- [ ] Desde el celular, conectado a `IREthernet-C`, `http://192.168.4.1` muestra el
-      registro en vivo.
-- [ ] Con la página abierta, una prueba `T 1 10` desde C sigue dando PDR 10/10, como
-      sin WiFi.
-- [ ] Ejecutar el escenario **E12** del [plan de pruebas](plan_pruebas.md) y anotar el
-      resultado en la bitácora. Si el WiFi degrada el IR, **parar acá** y revisar
-      antes de seguir.
+- [ ] `T 2 5` desde A con C sin transmitir: C muestra 5 `[OBS] RX … src=1 dst=2 tipo=DATA`
+      con `nota=nueva` y sus 5 ACK con `nota=ack lat_ms=…`; `O` da `[LINK] 1>2 data=5
+      ack=5`.
+- [ ] Los `retx` de `[LINK] 1>2` en C coinciden con `txRetries` de A.
+- [ ] Contención (B → A y C → A, o A y B → C con GO): aparecen `[OBS] ERR` o `retx`.
+- [ ] Un control remoto de TV apuntado a C produce `[OBS] SUELTO`.
+- [ ] `T 1 10` desde C da el mismo resultado que en el paso 1 (el observador no afecta
+      el IR).
+- [ ] Ninguna línea `[OBS] PERDIDOS` en uso normal.
 
-### Paso 2 — Terminal con comandos locales (solo ESP32)
+### Paso 3 — Arranque coordinado (GO) — implementado, falta hardware
 
-**Qué:** una línea de comando en la página que ejecuta comandos en la ESP32.
+**Qué:** `P <d> <n>` arma una prueba, `G [s]` emite el GO y todas las pruebas armadas
+arrancan juntas (ver [nodo_maestro.md, sección 6](nodo_maestro.md#6-arranque-coordinado-go)).
 
-- Cola de comandos web → tarea IR. La tarea IR la lee en su loop y llama a
-  `processCommand()`.
-- Sintaxis `@C <comando>`; sin prefijo también se toma como local.
-
-**Verificación:**
-- [ ] `@C S`, `@C M Hola`, `@C T 1 5` y `@C R` producen el mismo efecto que por serie.
-- [ ] El monitor serie sigue funcionando a la vez.
-
-### Paso 3 — Comandos remotos por IR (`APP_CMD`)
-
-**Qué:** la terminal manda comandos a A y B por IR.
-
-- Los tres sketches: nuevo tipo de mensaje `APP_CMD = 0x50`. El texto del comando
-  viaja fragmentado con el mismo mecanismo que los strings, con `0x50` al principio del
-  texto reensamblado (no se cambia el formato de fragmento).
-- En A y B: al reensamblar un mensaje que empieza con `0x50` **y viene de `0x3`**,
-  llamar a `processCommand()` con el resto. De otro origen: descartar y contar.
-- En C: `@A …`, `@B …` envían el comando; `@* …` lo envía a A y a B y lo ejecuta local.
-- La interfaz muestra si el envío tuvo ACK o falló (nodo no alcanzable).
+- Librería: índice de copia en los bits 1–2 de FLAGS, `IRFrame.rxMs`,
+  `lastBcastRefMs` y `bcastRefMs()` (en los tres nodos).
+- Los tres sketches: `APP_GO = 0x52`, comandos `P`, `G` y `X` fuera de una prueba.
 
 **Verificación:**
-- [ ] `@A M Hola fondo norte` y luego `@A T 2 3`: B recibe los 3 strings.
-- [ ] Con A apagado, `@A S` falla tras los reintentos y la interfaz marca A como no
-      alcanzable, sin colgar la ESP32.
-- [ ] Un `APP_CMD` enviado desde B (prueba manual) es descartado por A.
+- [ ] **Calibrar `IRETH_BCAST_EXTRA_MS`:** en el log multipuerto, medir la separación
+      entre las líneas `TX: dst=0xF … copia=1/3` y `copia=2/3` del emisor de un GO
+      (`len=2`) y restarle `IRETH_BCAST_PERIOD_MS(2)` con el valor actual (1060 ms). Repetir con
+      un Uno y con C como emisores.
+- [ ] Repetir la prueba de contención de la bitácora (B → A y C → A, 5 strings): `P 1 5`
+      en B y en C, `G 3` en A. Resultado: 10/10 entregados, como en la prueba manual.
+- [ ] En el log multipuerto, los `[TEST] inicio` de los dos emisores con menos de 50 ms
+      de diferencia, y `t_go_ms` ≈ 3000 en los dos.
+- [ ] Un nodo que recibe la copia 1 o 2 (tapar su receptor durante la primera copia)
+      arranca igual que los demás.
+- [ ] `X` desarma una prueba armada; un GO sin pruebas armadas solo imprime `[GO] …
+      corrida=ninguna`.
 - [ ] Anotar uso de flash y RAM de A y B.
 
-### Paso 4 — Reportes de contadores (`APP_REPORT`) y resultados
+### Paso 4 — Frontend de control (a cargo de otro integrante)
 
-**Qué:** la terminal trae los contadores de los tres nodos y calcula las métricas.
-
-- A y B: comando nuevo `Q` (por serie o por gestión) que arma el reporte binario de
-  32 bytes de [nodo_maestro.md, sección 6](nodo_maestro.md#6-protocolo-de-gestión-sobre-ir)
-  y lo envía fragmentado a `0x3` con tipo `APP_REPORT = 0x51`.
-- `@* S` en la terminal: pide `Q` a A y a B, toma los contadores locales de C y muestra
-  una tabla por nodo.
-- Sección de resultados: una fila por corrida con las métricas derivadas de
-  [metricas.md](metricas.md) (PDR, `p_rt`, reintentos por trama, pérdida de ACK,
-  goodput, latencia, equidad) y botón para exportar CSV con las columnas de la
-  [planilla](plan_pruebas.md#5-planilla-de-registro).
+Un HTML local con Web Serial que reemplaza al monitor serie (ver [nodo_maestro.md,
+sección 4](nodo_maestro.md#4-frontend-de-control-a-cargo-de-otro-integrante)). No
+requiere cambios de firmware.
 
 **Verificación:**
-- [ ] Tras una corrida `T 2 5` desde A, los contadores que muestra la terminal coinciden
-      con los que imprime `S` por serie en A y en B.
-- [ ] El CSV abre en una planilla con una fila por corrida.
+- [ ] Abierto con doble clic en Chrome y en Edge, se conecta a un Uno y a la ESP32 (esta
+      sin reiniciarla) y reconoce qué nodo es.
+- [ ] Con la página abierta, desenchufar y volver a enchufar el nodo: reconecta solo.
+- [ ] Todos los comandos de [interfaz_serie.md](interfaz_serie.md) funcionan desde la
+      interfaz, igual que por el monitor serie.
+- [ ] Exporta un CSV con las columnas de la planilla.
 
-### Paso 5 — Arranque coordinado (`GO`)
+### Paso 5 — Interfaz del monitor del canal (a cargo de otro integrante)
 
-**Qué:** varias corridas arrancan a la vez, con referencia común de tiempo.
-
-- Librería: usar los bits 1–2 de FLAGS como índice de copia en `sendBroadcast()`, y
-  exponer el índice en `IRFrame` al recibir. Es el **único cambio en la librería** de
-  todo este plan; documentarlo en `protocol.md`.
-- Los tres sketches: `T` recibido por gestión queda armado sin arrancar. Un broadcast
-  `GO <s>` lo arranca `s` segundos después, corrigiendo por el índice de copia. Guardar
-  `millis()` del `GO` como t0.
-- El maestro ejecuta `R` en los tres nodos justo antes del `GO` (para que los contadores
-  cubran solo la corrida).
+Página servida por C que muestra las líneas `[OBS]`, `[CHAN]` y `[LINK]` de forma
+prolija (ver [interfaz_serie.md, sección 5](interfaz_serie.md#5-nodo-c-por-wifi-monitor-del-canal)).
+Reemplaza a `INDEX_HTML` en `node_C.ino`.
 
 **Verificación:**
-- [ ] Repetir la prueba de contención de la bitácora (B → A y C → A, 5 strings) lanzada
-      con `GO`: 10/10 entregados, como en la prueba manual.
-- [ ] En el log multipuerto, los dos emisores arrancan con menos de 50 ms de diferencia.
+- [ ] Muestra en vivo tramas, ACK, retransmisiones y tramas rotas durante una prueba
+      entre A y B.
+- [ ] Repetir `T 1 10` desde C con la página abierta: mismo resultado que sin ella.
 
-### Paso 6 — Contadores nuevos y modos de carga y testigo
+### Paso 6 — Contadores nuevos y modos de carga y testigo — pendiente
 
 **Qué:** lo necesario para E7b (curva de carga) y E11 (efecto captura).
 
 - Librería: `rxBySrc[4]`, `backoffMs`; en la aplicación, histograma de latencia
-  (8 cubetas de 2 s). Agregarlos al reporte (versión 2 del formato).
+  (8 cubetas de 2 s).
 - Modo `L <modo> <q> <n>`: `modo` = `P` (ALOHA puro), `S` (ALOHA ranurado, ranuras de
-  `T_trama` desde t0) o `C` (CSMA/CA actual). En P y S: sin carrier sense, sin ACK, sin
-  reintentos, payload fijo de 8 bytes. Esto requiere un camino de envío "crudo" en la
-  librería que no pase por `send()`; no modificar `send()`.
-- Modo `W` (testigo): solo escucha, no transmite ni envía ACK, cuenta por origen.
+  `T_trama` desde la referencia del GO) o `C` (CSMA/CA actual). En P y S: sin carrier
+  sense, sin ACK, sin reintentos, payload fijo de 8 bytes. Requiere un camino de envío
+  "crudo" en la librería que no pase por `send()`; no modificar `send()`.
+- Modo `W` (testigo): solo escucha, no transmite ni envía ACK, cuenta por origen. En C,
+  el observador ya cubre casi todo; hace falta en los Uno si se rota el rol de testigo.
 
 **Verificación:**
-- [ ] `L S 1 20` en A y B con C en `W`: todas las ranuras colisionan y C reporta cuántas
-      tramas válidas recibió de cada uno.
+- [ ] `L S 1 20` en A y B (armados con GO) con C sin transmitir: todas las ranuras
+      colisionan y C reporta cuántas tramas válidas recibió de cada uno.
 - [ ] `L P 0.1 50` en un solo nodo da `S ≈ G` (sin colisiones posibles).
-- [ ] Anotar uso de flash y RAM. Si no entra en el Uno, proponer qué recortar (por
-      ejemplo, mensajes de depuración) antes de seguir.
+- [ ] Anotar uso de flash y RAM. Quedan ~6 KB en el Uno: si no entra, proponer qué
+      recortar (por ejemplo, mensajes de depuración) antes de seguir.
 
 ## 4. Al terminar cada paso
 
@@ -179,12 +164,5 @@ cuando se cumplen **todos** sus criterios en hardware.
    con el mismo formato de la sección 2 (problema, causa raíz, solución).
 3. Fila en [registro_flasheo.md](registro_flasheo.md) con tamaño y hash de cada binario
    flasheado.
-4. Si cambió algo del diseño, actualizar [nodo_maestro.md](nodo_maestro.md) para que
-   siga describiendo lo que hay.
-
-## 5. Prompt sugerido para arrancar con Claude Code
-
-> Leé `docs/implementacion_nodo_maestro.md` y los documentos que lista en la sección 0.
-> Vamos a hacer el **paso 1**. Antes de escribir código, contame qué vas a cambiar en
-> `node_C.ino` y cómo vas a separar las tareas entre los dos cores. Compilá, y avisame
-> cuando haya que puentear IO0 a GND para flashear la ESP32.
+4. Si cambió algo del diseño o del formato de las líneas, actualizar
+   [nodo_maestro.md](nodo_maestro.md) e [interfaz_serie.md](interfaz_serie.md).

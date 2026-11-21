@@ -8,6 +8,13 @@
  *   - Visualización HEX y ASCII formateado
  *   - Alimentación simulada directa en pines consecutivos
  *   - Registro en vivo por WiFi (AP "IREthernet-C", http://192.168.4.1)
+ *   - Observador del canal: informa todas las tramas que escucha (también las que no
+ *     son para C y los ACK ajenos), retransmisiones, ACK perdidos, tramas rotas,
+ *     señales sueltas, tiempos y ocupación del canal (líneas [OBS], [CHAN], [LINK])
+ *   - Arranque coordinado: P arma una prueba, G emite el GO (igual que en A y B)
+ *
+ * Comandos: los mismos de node_A (ver ahí), más O / O 0 / O 1 para el observador.
+ * El formato de todo lo que se imprime está en docs/interfaz_serie.md.
  *
  * Tareas (FreeRTOS):
  *   Core 1: loop() de Arduino = tarea IR (recepción, send() bloqueante, comandos).
@@ -85,6 +92,11 @@
 #define APP_DATA       0x03  ///< datos genéricos (payload[1] = contador)
 #define APP_FRAG_CONT  0x40  ///< fragmento de string (continúa)
 #define APP_FRAG_END   0x41  ///< último fragmento de string (fin)
+#define APP_GO         0x52  ///< arranque coordinado (broadcast): payload[1] = segundos hasta el inicio
+
+// El inicio tiene que caer después de la última copia del GO (~2,1 s después de la primera)
+#define GO_MIN_S       3
+#define GO_MAX_S       60
 
 // Fragmentos: payload[0] = CONT/END, payload[1] = (MSG_ID << 4) | FRAG_IDX,
 // payload[2..7] = hasta 6 bytes de texto. FRAG_IDX de 4 bits → máx 16 fragmentos.
@@ -122,8 +134,19 @@ static uint16_t appMsgsOk      = 0;  ///< mensajes fragmentados reensamblados co
 static uint16_t appMsgsDropped = 0;  ///< mensajes incompletos descartados
 static uint16_t appDataRx      = 0;  ///< mensajes simples (contador) recibidos
 
+// Corrida armada con 'P': arranca cuando llega (o se emite) un GO
+static bool          runArmed   = false;
+static uint8_t       runDst     = 0;
+static uint16_t      runN       = 0;
+static bool          runPending = false;  ///< GO recibido: inicio programado en runStartMs
+static unsigned long runStartMs = 0;
+static unsigned long goRefMs    = 0;      ///< referencia común de tiempo del último GO
+
 // Buffer de lectura por Serial
 static String   serialLineBuf = "";
+
+// Arduino inserta los prototipos antes de la primera función: el tipo tiene que existir
+struct ObsLink;
 
 // ============================================================
 // Registro: Serial + ring buffer de líneas
@@ -174,7 +197,12 @@ uint32_t logTotal() {
  */
 class LogTee : public Stream {
 public:
-    void   begin(unsigned long baud) { Serial0.begin(baud); }
+    void   begin(unsigned long baud) {
+        // Sin buffer de TX, cada print espera a que el UART saque los bytes (~10 ms por
+        // línea de [OBS]) y frena la tarea IR. Tiene que configurarse antes de begin().
+        Serial0.setTxBufferSize(2048);
+        Serial0.begin(baud);
+    }
     size_t write(uint8_t c) override { Serial0.write(c); addChar(c); return 1; }
     size_t write(const uint8_t* buf, size_t n) override {
         Serial0.write(buf, n);
@@ -213,6 +241,280 @@ static LogTee Log;
 #define Serial Log
 
 // ============================================================
+// Observador del canal
+// ============================================================
+// La librería avisa cada evento del canal: tramas de cualquier origen y destino (también
+// los ACK ajenos), tramas propias, tramas rotas y señales IR sueltas. El aviso llega desde
+// adentro de la librería, incluso en medio de un send(), así que solo se encola; el
+// análisis y la impresión se hacen desde el loop (obsDrain). C solo ve lo que llega a su
+// receptor, y mientras transmite está sorda. Formato de las líneas: docs/interfaz_serie.md.
+
+#define OBS_QUEUE_LEN    32
+#define OBS_LINKS        12        ///< pares origen→destino distintos que se siguen
+#define OBS_SUMMARY_MS   30000UL   ///< resumen automático cada 30 s si hubo actividad
+#define OBS_LINE_MAX     160
+
+static IRObsEvent obsQueue[OBS_QUEUE_LEN];
+static uint8_t    obsHead  = 0;
+static uint8_t    obsCount = 0;
+static uint16_t   obsLost  = 0;     ///< eventos descartados por cola llena (sin informar aún)
+static bool       obsLines = true;  ///< imprimir una línea [OBS] por evento
+
+/** Estado y contadores de un enlace origen→destino (unicast o broadcast) */
+struct ObsLink {
+    uint8_t       src, dst;
+    bool          open;       ///< se vio un DATA de este enlace (el último)
+    bool          acked;      ///< ...y ya se vio su ACK
+    uint8_t       seq;        ///< SEQ de ese DATA
+    unsigned long dataEndMs;  ///< fin de ese DATA
+    uint16_t      data;       ///< DATA nuevos (o broadcasts distintos)
+    uint16_t      retx;       ///< retransmisiones: el mismo SEQ otra vez
+    uint16_t      copies;     ///< copias repetidas de broadcast
+    uint16_t      acks;       ///< ACK vistos
+    uint16_t      ackLost;    ///< retransmisiones de un DATA cuyo ACK C sí vio (no llegó al emisor)
+    uint16_t      noAck;      ///< DATA que quedaron sin ACK visible
+    uint32_t      bytes;      ///< payload de los DATA nuevos
+    uint32_t      ackLatSum;  ///< suma de latencias fin del DATA → fin del ACK
+};
+static ObsLink obsLinks[OBS_LINKS];
+static uint8_t obsLinkCount = 0;
+
+static struct {
+    unsigned long sinceMs;        ///< inicio de la ventana (último R)
+    uint32_t      busyMs;         ///< tiempo con el canal ocupado (tramas, rotas, sueltas)
+    uint32_t      ownMs;          ///< parte de busyMs que transmitió C (está sorda)
+    uint16_t      rx, tx, stray;
+    uint16_t      err[8];         ///< tramas rotas por motivo (IRETH_ERR_*)
+    uint32_t      lost;           ///< eventos perdidos por cola llena
+    unsigned long lastActMs;
+    unsigned long lastSummaryMs;
+} obsChan;
+
+/** Callback de la librería: solo encola, para no demorar la recepción ni los ACK. */
+void obsCallback(const IRObsEvent& ev) {
+    if (obsCount >= OBS_QUEUE_LEN) {
+        obsLost++;
+        return;
+    }
+    obsQueue[(obsHead + obsCount) % OBS_QUEUE_LEN] = ev;
+    obsCount++;
+}
+
+void obsReset() {
+    memset(obsLinks, 0, sizeof(obsLinks));
+    obsLinkCount = 0;
+    memset(&obsChan, 0, sizeof(obsChan));
+    obsChan.sinceMs = obsChan.lastSummaryMs = millis();
+}
+
+ObsLink* obsLink(uint8_t src, uint8_t dst, bool create) {
+    for (uint8_t i = 0; i < obsLinkCount; i++) {
+        if (obsLinks[i].src == src && obsLinks[i].dst == dst) return &obsLinks[i];
+    }
+    if (!create || obsLinkCount >= OBS_LINKS) return nullptr;
+    ObsLink* l = &obsLinks[obsLinkCount++];
+    memset(l, 0, sizeof(*l));
+    l->src = src;
+    l->dst = dst;
+    return l;
+}
+
+const char* obsTypeName(uint8_t type) {
+    switch (type) {
+        case IRETH_TYPE_DATA:   return "DATA";
+        case IRETH_TYPE_ACK:    return "ACK";
+        case IRETH_TYPE_NAK:    return "NAK";
+        case IRETH_TYPE_BEACON: return "BEACON";
+        default:                return "?";
+    }
+}
+
+const char* obsErrName(uint8_t reason) {
+    switch (reason) {
+        case IRETH_ERR_HDR_TIMEOUT:     return "hdr_timeout";
+        case IRETH_ERR_LEN_TIMEOUT:     return "len_timeout";
+        case IRETH_ERR_LEN_INVALID:     return "len_invalido";
+        case IRETH_ERR_PAYLOAD_TIMEOUT: return "payload_timeout";
+        case IRETH_ERR_CS_TIMEOUT:      return "cs_timeout";
+        case IRETH_ERR_END_INVALID:     return "end_invalido";
+        case IRETH_ERR_CHECKSUM:        return "checksum";
+        default:                        return "?";
+    }
+}
+
+/** Clasifica un DATA (recibido o propio) y actualiza su enlace. */
+const char* obsData(const IRObsEvent& ev) {
+    const IRFrame& f = ev.frame;
+    ObsLink* l = obsLink(f.src, f.dst, true);
+    if (l == nullptr) return "sin_lugar";
+
+    if (f.dst == IRETH_ADDR_BROADCAST) {
+        if (l->open && l->seq == f.seq) {
+            l->copies++;
+            return "copia_bcast";
+        }
+        l->open = true;
+        l->seq  = f.seq;
+        l->data++;
+        l->bytes += f.len;
+        return "nueva";
+    }
+
+    const char* note;
+    if (l->open && l->seq == f.seq) {
+        // Mismo SEQ que el DATA anterior del enlace: el emisor no recibió el ACK
+        l->retx++;
+        if (l->acked) {
+            l->ackLost++;
+            note = "retx_ack_perdido";
+        } else {
+            note = "retx";
+        }
+    } else {
+        if (l->open && !l->acked) l->noAck++;  // el anterior quedó sin ACK visible
+        l->data++;
+        l->bytes += f.len;
+        note = "nueva";
+    }
+    l->open      = true;
+    l->acked     = false;
+    l->seq       = f.seq;
+    l->dataEndMs = ev.endMs;
+    return note;
+}
+
+/** Asocia un ACK con el DATA que confirma; lat = fin del DATA → fin del ACK (o -1). */
+const char* obsAck(const IRObsEvent& ev, long& lat) {
+    const IRFrame& f = ev.frame;
+    ObsLink* l = obsLink(f.dst, f.src, false);  // el ACK va del destino del DATA a su origen
+    lat = -1;
+    if (l == nullptr || !l->open || l->seq != f.seq) return "ack_sin_data";
+    if (l->acked) return "ack_repetido";
+    l->acked = true;
+    l->acks++;
+    lat = (long)(ev.endMs - l->dataEndMs);
+    l->ackLatSum += lat;
+    return "ack";
+}
+
+void obsProcess(const IRObsEvent& ev) {
+    uint32_t dur = ev.endMs - ev.startMs;
+    const IRFrame& f = ev.frame;
+    char line[OBS_LINE_MAX];
+    int  n = 0;
+
+    obsChan.busyMs   += dur;
+    obsChan.lastActMs = ev.endMs;
+
+    if (ev.kind == IRETH_OBS_RX || ev.kind == IRETH_OBS_TX) {
+        bool own = (ev.kind == IRETH_OBS_TX);
+        if (own) {
+            obsChan.tx++;
+            obsChan.ownMs += dur;
+        } else {
+            obsChan.rx++;
+        }
+        const char* note = "";
+        long lat = -1;
+        if (f.type == IRETH_TYPE_DATA)     note = obsData(ev);
+        else if (f.type == IRETH_TYPE_ACK) note = obsAck(ev, lat);
+        if (!obsLines) return;
+
+        n = snprintf(line, sizeof(line),
+                     "[OBS] %s t=%lu dur=%lu src=%X dst=%X tipo=%s seq=%u len=%u more=%u copia=%u nota=%s",
+                     own ? "TX" : "RX", ev.startMs, (unsigned long)dur, f.src, f.dst,
+                     obsTypeName(f.type), f.seq, f.len, (f.flags & IRETH_FLAG_MORE) ? 1 : 0,
+                     IRETH_FLAG_COPY(f.flags), note);
+        if (lat >= 0 && n > 0 && n < (int)sizeof(line)) {
+            snprintf(line + n, sizeof(line) - n, " lat_ms=%ld", lat);
+        }
+    } else if (ev.kind == IRETH_OBS_ERR) {
+        obsChan.err[ev.info & 0x07]++;
+        if (!obsLines) return;
+        n = snprintf(line, sizeof(line), "[OBS] ERR t=%lu dur=%lu motivo=%s paquetes=%u",
+                     ev.startMs, (unsigned long)dur, obsErrName(ev.info), ev.pkts);
+        // Solo los campos que alcanzaron a llegar antes del error
+        if (ev.pkts >= 1 && n > 0 && n < (int)sizeof(line)) {
+            n += snprintf(line + n, sizeof(line) - n, " src=%X dst=%X tipo=%s seq=%u",
+                          f.src, f.dst, obsTypeName(f.type), f.seq);
+        }
+        if (ev.pkts >= 2 && n > 0 && n < (int)sizeof(line)) {
+            snprintf(line + n, sizeof(line) - n, " len=%u", f.len);
+        }
+    } else if (ev.kind == IRETH_OBS_STRAY) {
+        obsChan.stray++;
+        if (!obsLines) return;
+        snprintf(line, sizeof(line), "[OBS] SUELTO t=%lu proto=%u addr=0x%02X cmd=0x%02X",
+                 ev.startMs, ev.info, f.payload[0], f.payload[1]);
+    } else {
+        return;
+    }
+    Serial.println(line);
+}
+
+/** Procesa los eventos encolados por la librería. Se llama desde el loop y entre mensajes. */
+void obsDrain() {
+    while (obsCount > 0) {
+        IRObsEvent ev = obsQueue[obsHead];
+        obsHead = (obsHead + 1) % OBS_QUEUE_LEN;
+        obsCount--;
+        obsProcess(ev);
+    }
+    if (obsLost > 0) {
+        obsChan.lost += obsLost;
+        Serial.print(F("[OBS] PERDIDOS n="));
+        Serial.println(obsLost);
+        obsLost = 0;
+    }
+}
+
+/** Resumen del canal desde el último R: [CHAN], [CHAN-ERR] y un [LINK] por enlace. */
+void obsSummary() {
+    unsigned long now = millis();
+    unsigned long win = now - obsChan.sinceMs;
+    uint32_t errs = 0;
+    for (uint8_t i = 0; i < 8; i++) errs += obsChan.err[i];
+    char line[OBS_LINE_MAX];
+
+    snprintf(line, sizeof(line),
+             "[CHAN] t=%lu ventana_ms=%lu ocupado_pct=%.1f propio_pct=%.1f rx=%u tx=%u errores=%lu sueltos=%u perdidos=%lu",
+             now, win, win ? 100.0f * obsChan.busyMs / win : 0.0f,
+             win ? 100.0f * obsChan.ownMs / win : 0.0f,
+             obsChan.rx, obsChan.tx, (unsigned long)errs, obsChan.stray, (unsigned long)obsChan.lost);
+    Serial.println(line);
+
+    snprintf(line, sizeof(line),
+             "[CHAN-ERR] hdr_timeout=%u len_timeout=%u len_invalido=%u payload_timeout=%u cs_timeout=%u end_invalido=%u checksum=%u",
+             obsChan.err[IRETH_ERR_HDR_TIMEOUT], obsChan.err[IRETH_ERR_LEN_TIMEOUT],
+             obsChan.err[IRETH_ERR_LEN_INVALID], obsChan.err[IRETH_ERR_PAYLOAD_TIMEOUT],
+             obsChan.err[IRETH_ERR_CS_TIMEOUT], obsChan.err[IRETH_ERR_END_INVALID],
+             obsChan.err[IRETH_ERR_CHECKSUM]);
+    Serial.println(line);
+
+    for (uint8_t i = 0; i < obsLinkCount; i++) {
+        const ObsLink& l = obsLinks[i];
+        bool pending = l.open && !l.acked && l.dst != IRETH_ADDR_BROADCAST;
+        snprintf(line, sizeof(line),
+                 "[LINK] %X>%X data=%u retx=%u copias=%u ack=%u ack_perdido=%u sin_ack=%u pendiente=%u bytes=%lu lat_ack_ms=%lu",
+                 l.src, l.dst, l.data, l.retx, l.copies, l.acks, l.ackLost, l.noAck,
+                 pending ? 1 : 0, (unsigned long)l.bytes,
+                 l.acks ? (unsigned long)(l.ackLatSum / l.acks) : 0UL);
+        Serial.println(line);
+    }
+    obsChan.lastSummaryMs = now;
+}
+
+/** Resumen automático cada OBS_SUMMARY_MS, solo si hubo actividad desde el anterior. */
+void obsPeriodicSummary() {
+    if (millis() - obsChan.lastSummaryMs < OBS_SUMMARY_MS) return;
+    if ((long)(obsChan.lastActMs - obsChan.lastSummaryMs) > 0) {
+        obsSummary();
+    } else {
+        obsChan.lastSummaryMs = millis();
+    }
+}
+
+// ============================================================
 // Helpers de visualización y menú
 // ============================================================
 
@@ -226,6 +528,9 @@ void printMenu() {
     Serial.println(F("  M <txt> → setear mensaje (ej: M HOLA DESDE ESP32)"));
     Serial.println(F("  C       → borrar mensaje (vuelve a contador)"));
     Serial.println(F("  T <d> <n> → prueba: n mensajes a d (1/2/3/B), X aborta"));
+    Serial.println(F("  P <d> <n> → armar prueba (arranca con un GO), X desarma"));
+    Serial.println(F("  G [s]   → GO: arranque coordinado en s seg (3-60, def 3)"));
+    Serial.println(F("  O [0|1] → resumen del canal / apagar o prender líneas [OBS]"));
     Serial.println(F("  S       → estadísticas"));
     Serial.println(F("  R       → resetear estadísticas"));
     Serial.println(F("  ?       → este menú"));
@@ -514,6 +819,8 @@ void handleFrame(const IRFrame& frame) {
         Serial.print(F("   [Dato simple] Contador: "));
         if (frame.len > 1) Serial.println(frame.payload[1]);
         else Serial.println(F("N/A"));
+    } else if (type == APP_GO && frame.dst == IRETH_ADDR_BROADCAST) {
+        handleGo(frame);
     }
 }
 
@@ -536,11 +843,58 @@ void resetAppStats() {
     appMsgsOk = appMsgsDropped = appDataRx = 0;
 }
 
+// ============================================================
+// Arranque coordinado (GO)
+// ============================================================
+
+/**
+ * Registra la referencia de tiempo de un GO y, si hay una corrida armada, programa su
+ * inicio a s segundos de esa referencia. Emisor y receptores calculan la misma
+ * referencia (fin de la primera copia del broadcast), así que arrancan juntos.
+ */
+void scheduleGo(unsigned long ref, uint8_t s, uint8_t src, uint8_t copy) {
+    goRefMs = ref;
+    Serial.print(F("[GO] origen=0x"));
+    Serial.print(src, HEX);
+    Serial.print(F(" copia="));
+    Serial.print(copy);
+    Serial.print(F(" ref_ms="));
+    Serial.print(ref);
+    Serial.print(F(" inicio_en_ms="));
+    Serial.print((long)(ref + s * 1000UL - millis()));
+    if (runArmed) {
+        runStartMs = ref + s * 1000UL;
+        runPending = true;
+        Serial.println(F(" corrida=armada"));
+    } else {
+        Serial.println(F(" corrida=ninguna"));
+    }
+}
+
+void handleGo(const IRFrame& frame) {
+    uint8_t s = (frame.len > 1) ? frame.payload[1] : GO_MIN_S;
+    scheduleGo(IREthernet.bcastRefMs(frame), s, frame.src, IRETH_FLAG_COPY(frame.flags));
+}
+
+/** Emite el GO (una trama broadcast, con sus copias) y programa la corrida propia. */
+void sendGo(uint8_t s) {
+    uint8_t payload[2] = { APP_GO, s };
+    Serial.print(F("[GO] Emitiendo GO, inicio en "));
+    Serial.print(s);
+    Serial.println(F(" s"));
+    if (IREthernet.send(IRETH_ADDR_BROADCAST, payload, 2)) {
+        scheduleGo(IREthernet.lastBcastRefMs, s, MY_ADDR, 0);
+    } else {
+        Serial.println(F("[GO] !! No se pudo emitir (canal ocupado)"));
+    }
+}
+
 /**
  * Prueba automática: envía n mensajes (string custom o contador) a dst y resume
  * entregas, tiempo y goodput. Entre mensajes sigue atendiendo la recepción.
+ * byGo: la arrancó un GO (informa cuánto después de la referencia común arrancó).
  */
-void runTest(uint8_t dst, uint16_t n) {
+void runTest(uint8_t dst, uint16_t n, bool byGo) {
     uint16_t msgBytes = customMessage.length() > 0 ? customMessage.length() : 1;
     resetAppStats();
     Serial.print(F("[TEST] inicio dst=0x"));
@@ -548,7 +902,12 @@ void runTest(uint8_t dst, uint16_t n) {
     Serial.print(F(" n="));
     Serial.print(n);
     Serial.print(F(" bytes/msg="));
-    Serial.println(msgBytes);
+    Serial.print(msgBytes);
+    if (byGo) {
+        Serial.print(F(" t_go_ms="));
+        Serial.print(millis() - goRefMs);
+    }
+    Serial.println();
 
     unsigned long t0 = millis();
     uint16_t sent = 0, ok = 0;
@@ -565,6 +924,7 @@ void runTest(uint8_t dst, uint16_t n) {
         while (IREthernet.receive(f)) {
             if (f.type == IRETH_TYPE_DATA) handleFrame(f);
         }
+        obsDrain();  // solo en C: lo que observó durante el envío
     }
     unsigned long ms = millis() - t0;
 
@@ -579,6 +939,23 @@ void runTest(uint8_t dst, uint16_t n) {
     Serial.print(F(" goodput_Bps="));
     Serial.println(ms > 0 ? (float)ok * msgBytes * 1000.0f / ms : 0.0f, 2);
     printAppStats();
+}
+
+/**
+ * Lee "<letra> <d> <n>" (T y P), con d = 1/2/3/B. Imprime el uso si está mal escrito.
+ */
+bool parseRunArgs(const String& cmd, uint8_t& dst, uint16_t& n) {
+    if (cmd.length() >= 5 && cmd.charAt(1) == ' ' && cmd.charAt(3) == ' ') {
+        char d = cmd.charAt(2);
+        dst = (d == 'B' || d == 'b') ? IRETH_ADDR_BROADCAST : (uint8_t)(d - '0');
+        long v = cmd.substring(4).toInt();
+        if (v > 0 && (dst == IRETH_ADDR_BROADCAST || (dst >= 1 && dst <= 3))) {
+            n = (uint16_t)v;
+            return true;
+        }
+    }
+    Serial.println(F("[APP] Uso: T|P <d> <n>  (ej: T 2 20, P B 10)"));
+    return false;
 }
 
 void processCommand(const String& cmd) {
@@ -613,19 +990,57 @@ void processCommand(const String& cmd) {
     }
 
     if (firstChar == 'T' || firstChar == 't') {
-        // Formato: T <d> <n>, con d = 1/2/3/B
-        if (cmd.length() < 5 || cmd.charAt(1) != ' ' || cmd.charAt(3) != ' ') {
-            Serial.println(F("[APP] Uso: T <d> <n>  (ej: T 2 20, T B 10)"));
+        uint8_t dst;
+        uint16_t n;
+        if (parseRunArgs(cmd, dst, n)) runTest(dst, n, false);
+        return;
+    }
+
+    if (firstChar == 'P' || firstChar == 'p') {
+        // Armar la corrida: queda esperando un GO (propio o de otro nodo)
+        if (parseRunArgs(cmd, runDst, runN)) {
+            runArmed   = true;
+            runPending = false;
+            Serial.print(F("[TEST] armada dst=0x"));
+            Serial.print(runDst, HEX);
+            Serial.print(F(" n="));
+            Serial.print(runN);
+            Serial.println(F(" (esperando GO)"));
+        }
+        return;
+    }
+
+    if (firstChar == 'G' || firstChar == 'g') {
+        long s = (cmd.length() > 2) ? cmd.substring(2).toInt() : GO_MIN_S;
+        if (s < GO_MIN_S || s > GO_MAX_S) {
+            Serial.println(F("[APP] Uso: G [s]  (s = 3-60 segundos hasta el inicio)"));
             return;
         }
-        char d = cmd.charAt(2);
-        uint8_t dst = (d == 'B' || d == 'b') ? IRETH_ADDR_BROADCAST : (uint8_t)(d - '0');
-        long n = cmd.substring(4).toInt();
-        if (n <= 0 || (dst != IRETH_ADDR_BROADCAST && (dst < 1 || dst > 3))) {
-            Serial.println(F("[APP] Uso: T <d> <n>  (ej: T 2 20, T B 10)"));
-            return;
+        sendGo((uint8_t)s);
+        return;
+    }
+
+    if (firstChar == 'X' || firstChar == 'x') {
+        // Durante una corrida, X la aborta desde runTest(); acá solo desarma
+        if (runArmed) {
+            runArmed = runPending = false;
+            Serial.println(F("[TEST] corrida armada cancelada"));
+        } else {
+            Serial.println(F("[APP] No hay corrida armada"));
         }
-        runTest(dst, (uint16_t)n);
+        return;
+    }
+
+    if (firstChar == 'O' || firstChar == 'o') {
+        // Observador del canal (solo en el nodo C): O = resumen, O 0 / O 1 = líneas [OBS]
+        if (cmd.length() > 2) {
+            obsLines = (cmd.charAt(2) != '0');
+            Serial.print(F("[APP] Líneas [OBS] "));
+            Serial.println(obsLines ? F("activadas") : F("desactivadas"));
+        } else {
+            obsDrain();
+            obsSummary();
+        }
         return;
     }
 
@@ -636,6 +1051,8 @@ void processCommand(const String& cmd) {
 
     if (firstChar == 'R' || firstChar == 'r') {
         resetAppStats();
+        obsDrain();
+        obsReset();  // en C, R también abre una ventana nueva del observador
         Serial.println(F("[APP] Estadísticas reseteadas"));
         return;
     }
@@ -832,6 +1249,8 @@ void setup() {
     Serial.println(F("===================================="));
 
     IREthernetLogOut = &Log;  // el log de la librería también va al registro web
+    obsReset();
+    IREthernet.setObserver(obsCallback);
     SETUP_SIMULATED_POWER();
     IREthernet.begin(MY_ADDR, IR_SEND_PIN, IR_RECV_PIN);
 
@@ -865,6 +1284,14 @@ void loop() {
         }
     }
     checkReasmTimeouts();
+    obsDrain();
+    obsPeriodicSummary();
+
+    // --- Corrida armada: arrancar en el instante acordado por el GO ---
+    if (runPending && (long)(millis() - runStartMs) >= 0) {
+        runPending = runArmed = false;
+        runTest(runDst, runN, true);
+    }
 
     // --- Lectura de comandos por Serial ---
     while (Serial.available()) {

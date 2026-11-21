@@ -1,13 +1,12 @@
 # Red Auxiliar de Medición — Roadmap
 
 > [!IMPORTANT]
-> **Reemplazado por [nodo_maestro.md](nodo_maestro.md).** Se eligió centralizar la
-> gestión y el monitoreo en la ESP32, con una terminal web por WiFi y comandos de
-> gestión sobre el propio canal IR. La opción 3 de este documento se había descartado
-> porque suponía WiFi en cada nodo; el diseño nuevo solo necesita WiFi en la ESP32. La
-> opción UART queda como alternativa cableada (ver nodo_maestro.md, sección 11).
-> Las métricas están ahora en [metricas.md](metricas.md). Este documento se conserva
-> como registro de las opciones evaluadas.
+> **Reemplazado por [nodo_maestro.md](nodo_maestro.md).** Cada nodo se maneja desde su
+> propio dispositivo por USB (frontend de control) y la ESP32 publica por WiFi lo que
+> observa en el canal. La opción 3 de este documento se había descartado porque suponía
+> WiFi en cada nodo; el diseño actual solo necesita WiFi en la ESP32. Las métricas están
+> en [metricas.md](metricas.md). Este documento se conserva como registro de las
+> opciones evaluadas.
 
 ---
 

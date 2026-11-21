@@ -76,9 +76,11 @@ Valores sugeridos:
 - **Modo contador:** `n = 20`. Mide el canal trama por trama (~4 s por mensaje).
 - **Modo string:** `n = 5` con `M Hola fondo norte` (16 bytes, 3 fragmentos). Mide la entrega de mensajes completos.
 
-Cuando esté implementado el [nodo maestro](nodo_maestro.md), los pasos 2 a 5 se hacen
-desde la terminal web de la ESP32 (`@* R`, configuración, `GO`, `@* S`), sin monitores
-serie.
+Cuando esté el [frontend de control](nodo_maestro.md#4-frontend-de-control-a-cargo-de-otro-integrante),
+los pasos 2 a 5 se hacen desde el frontend de cada nodo en lugar del monitor serie.
+Para arrancar varios emisores a la vez: `P <d> <n>` en cada emisor y `G 3` en
+cualquier nodo. El monitor del canal de C muestra en vivo las colisiones y
+retransmisiones.
 
 Mientras tanto, para escenarios largos conviene ejecutar desde la PC con el monitor multipuerto, que deja
 todo en un único log con timestamps: `mon.py` / `step.py`, ver
@@ -95,22 +97,22 @@ mantienen para no romper las referencias desde otros documentos.
 | 1 | **E1** — Alcance (distancia) | Define las distancias de todos los demás escenarios. | — | 1 h |
 | 2 | **E7** — Carga y contención | Es el objetivo central: varios nodos compartiendo el canal sin inanición. | — | 1 h |
 | 3 | **E4** — Obstrucción parcial y pérdidas forzadas (las mejores para probar fallos) | La mejor prueba de que el ARQ recupera pérdidas y la integridad es 100 %. | — | 40 min |
-| 4 | **E12** — Efecto del WiFi sobre el IR | Valida que la terminal web no altera las mediciones. Va antes de cualquier medición hecha con el nodo maestro. | Nodo maestro, paso 1 | 15 min |
-| 5 | **E7b** — Curva de carga (ALOHA y CSMA) | Contraste contra ALOHA y CSMA, pedido explícitamente en el plan. | Nodo maestro completo y modo `L` | 1,5 h |
+| 4 | **E12** — Efecto del WiFi sobre el IR | Valida que el monitor del canal por WiFi no altera las mediciones. Va antes de cualquier medición con C y el WiFi encendido. | E1 (mitad del alcance) | 15 min |
+| 5 | **E7b** — Curva de carga (ALOHA y CSMA) | Contraste contra ALOHA y CSMA, pedido explícitamente en el plan. | `GO` y modo `L` | 1,5 h |
 | 6 | **E3** — Reflexión (sin línea de vista directa) | El plan propone topología difusa por rebote en el techo: esta prueba dice si es viable. | — | 1 h |
 | 7 | **E6** — Nodo oculto (hidden terminal) | Muestra el caso que CSMA/CA no resuelve. Es corta y muy explicativa. | — | 20 min |
 | 8 | **E5** — Interferencia de luz e IR ajeno | Ruido real del canal y filtrado del checksum y del preámbulo. | Lámparas, control remoto | 30 min |
 | 9 | **E2** — Ángulo | Ángulos útiles, mencionados en el plan. | — | 1 h |
-| 10 | **E11** — Efecto captura | Efecto captura, mencionado en el plan. | Nodo maestro, modos `L` y `W` | 45 min |
+| 10 | **E11** — Efecto captura | Efecto captura, mencionado en el plan. | `GO`, modos `L` y `W` | 45 min |
 | 11 | **E9** — Robustez ante fallas de nodo | Comportamiento ante resets y nodos apagados. | — | 15 min |
 | 12 | **E8** — Confiabilidad del broadcast | Ajuste fino de las copias de broadcast. | — | 20 min |
 | 13 | **E10** — Estabilidad de larga duración | Estabilidad en el tiempo. Corre sola casi todo el tiempo. | — | 30 min |
 
 Total aproximado: prioridad 1 ≈ 4,5 h, prioridad 2 ≈ 3,5 h, prioridad 3 ≈ 1 h (con 3 repeticiones por punto, sin contar el armado).
 
-**Si el nodo maestro se atrasa:** hacer E1, E7 y E4 con monitor serie, seguir con los
-escenarios de prioridad 2 que no dependen de él (E3, E6, E5, E2) y volver a E12, E7b y
-E11 cuando esté listo.
+**Si el modo `L` se atrasa:** hacer E1, E7, E4 y E12, seguir con los escenarios de
+prioridad 2 que no dependen de él (E3, E6, E5, E2) y volver a E7b y E11 cuando esté
+listo. Ninguno depende de los frontends: con el monitor serie se pueden hacer todos.
 
 ### Prioridad 1 — Imprescindibles
 
@@ -158,7 +160,7 @@ Enlace A → C a la mitad del alcance máximo, con C (ESP32) como receptor.
   de banda no perturba las mediciones.
 
 #### E7b — Curva de carga (ALOHA y CSMA)
-Requiere el modo `L` y el `GO` del [nodo maestro](nodo_maestro.md). Triángulo a 50 cm.
+Requiere el modo `L` y el [`GO`](nodo_maestro.md#6-arranque-coordinado-go). Triángulo a 50 cm.
 - Los tres nodos en modo ALOHA puro, ALOHA ranurado y CSMA/CA, barriendo la
   probabilidad de transmisión por ranura `q` (0,05; 0,1; 0,2; 0,33; 0,5; 0,8).
 - **Resultado:** curvas `S(G)` medidas junto a las teóricas de cada modelo
@@ -209,8 +211,9 @@ Distancia fija (la mitad del alcance máximo de E1). Girar **solo el receptor** 
   pueden ubicarse los nodos.
 
 #### E11 — Efecto captura
-Requiere el [nodo maestro](nodo_maestro.md). Dos emisores en modo ALOHA ranurado con
-`q = 1` (todas sus tramas colisionan) y el tercer nodo en modo testigo.
+Requiere el [`GO`](nodo_maestro.md#6-arranque-coordinado-go) y los modos `L` y `W`. Dos
+emisores en modo ALOHA ranurado con `q = 1` (todas sus tramas colisionan) y el tercer
+nodo en modo testigo. Con C de testigo, su observador del canal ya da los conteos.
 - Empezar con los dos emisores a la misma distancia del testigo y acercar uno de a
   10 cm.
 - Rotar el rol de testigo entre los tres nodos.

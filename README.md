@@ -97,10 +97,16 @@ A  → ráfaga de 3 frames (genera colisiones)
 M <txt>   → setear un string a enviar (hasta 96 bytes, se fragmenta)
 C         → borrar el string (vuelve al modo contador)
 T <d> <n> → prueba: n mensajes a d (1/2/3/B), con resumen de entregas y goodput
+P <d> <n> → armar una prueba sin arrancarla (arranca con un GO)
+G [s]     → GO: las pruebas armadas de todos los nodos arrancan juntas en s segundos
+X         → abortar la prueba en curso o desarmar la armada
 S         → estadísticas del enlace y de la aplicación
 R         → resetear estadísticas
+O [0|1]   → solo nodo C: resumen del canal observado / apagar o prender líneas [OBS]
 ?  → menú
 ```
+
+Formato completo de comandos y salidas: [`docs/interfaz_serie.md`](docs/interfaz_serie.md).
 
 ### 5. Qué observar en el log
 
@@ -122,12 +128,13 @@ R         → resetear estadísticas
 | [`docs/hardware.md`](docs/hardware.md) | Conexiones físicas, pines y truco de 3 pines sin jumpers |
 | [`docs/protocol.md`](docs/protocol.md) | Trama, CSMA/CA (backoff, NAV, More Fragments), parámetros, comparativa con Ethernet |
 | [`docs/metricas.md`](docs/metricas.md) | **Métricas:** definición, cálculo, fuente y valor esperado de cada una; comparación con ALOHA y CSMA |
-| [`docs/nodo_maestro.md`](docs/nodo_maestro.md) | **Nodo maestro:** terminal web en la ESP32 por WiFi para manejar los 3 nodos (diseño) |
-| [`docs/implementacion_nodo_maestro.md`](docs/implementacion_nodo_maestro.md) | Guía de implementación paso a paso del nodo maestro y las métricas |
+| [`docs/nodo_maestro.md`](docs/nodo_maestro.md) | **Monitor del canal y control:** la ESP32 publica por WiFi lo que observa en el canal; cada nodo se maneja desde su frontend por USB; arranque coordinado `GO` |
+| [`docs/interfaz_serie.md`](docs/interfaz_serie.md) | **Interfaz para los frontends:** comandos y formato de todo lo que imprimen los nodos |
+| [`docs/implementacion_nodo_maestro.md`](docs/implementacion_nodo_maestro.md) | Guía de implementación paso a paso del monitor, el `GO` y los frontends |
 | [`docs/plan_pruebas.md`](docs/plan_pruebas.md) | Escenarios de prueba ordenados por prioridad, con tiempos estimados, y planilla de registro |
 | [`docs/registro_flasheo.md`](docs/registro_flasheo.md) | Registro de backups y flasheos de los nodos, con procedimiento para la ESP32 |
 | [`docs/arduino_ide_macos.md`](docs/arduino_ide_macos.md) | Setup macOS + 3 MCUs simultáneos |
-| [`docs/red_auxiliar.md`](docs/red_auxiliar.md) | Opciones de red de medición evaluadas (reemplazado por el nodo maestro) |
+| [`docs/red_auxiliar.md`](docs/red_auxiliar.md) | Opciones de red de medición evaluadas (reemplazado por el monitor del canal) |
 
 Proyecto anterior (referencia): [`../2025-J1-HMI-Sobre-Infrarrojo/`](../2025-J1-HMI-Sobre-Infrarrojo/)
 
@@ -141,5 +148,7 @@ Proyecto anterior (referencia): [`../2025-J1-HMI-Sobre-Infrarrojo/`](../2025-J1-
 - [x] Documentación hardware y protocolo
 - [ ] Pruebas con los 3 nodos en simultáneo
 - [x] Definición de métricas (ver `docs/metricas.md`)
-- [ ] Nodo maestro: terminal web en la ESP32 para manejar los 3 nodos (ver `docs/nodo_maestro.md`)
+- [x] Registro en vivo de la ESP32 por WiFi (ver `docs/nodo_maestro.md`)
+- [ ] Monitor del canal en la ESP32 y arranque coordinado `GO` (firmware listo, falta verificar en hardware)
+- [ ] Frontend de control por USB y página del monitor del canal (ver `docs/interfaz_serie.md`)
 - [ ] Contadores nuevos y modos de carga y testigo (ver `docs/metricas.md`, sección 8)
