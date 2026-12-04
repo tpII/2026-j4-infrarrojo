@@ -212,7 +212,7 @@ y banner.
   monitor.
 - Resultados de las pruebas: [bitácora, sección 6](bitacora.md#6-validación-en-hardware-del-monitor-del-canal-y-el-go-2026-12-04).
 
-### Arreglos del observador (mismo día, sin commitear)
+### Arreglos del observador (mismo día, commit `138c8f8`)
 
 Solo C: agrupación de ráfagas (`sin_preambulo`), inicio de `[OBS] TX` después de la pausa
 inicial y `webLog()` sin cortar líneas (ver [bitácora 2.14](bitacora.md#214-el-observador-no-reconoce-las-colisiones-sincronizadas)).
@@ -226,8 +226,9 @@ de A y B dieron el **mismo hash** de arriba y no se reflashearon.
 Solo la aplicación (`0x10000`), 115200 baud, IO0–GND, `Hash of data verified` (58 s).
 Arranque verificado por RTS antes del monitor.
 
-**Estado actual de las placas:** A y B con el firmware de `0cb6572`; C con `0cb6572` más
-los arreglos del observador (working tree sin commitear).
+**Estado actual de las placas:** los tres nodos tienen el firmware del commit `138c8f8`.
+A y B no se reflashearon porque su binario es idéntico al de `0cb6572`; C se flasheó
+con el binario de esta tabla, compilado desde el mismo código que quedó en `138c8f8`.
 
 ### Herramientas auxiliares
 
