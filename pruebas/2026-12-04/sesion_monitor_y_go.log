@@ -1,0 +1,723 @@
+    0.03 [A] <<abierto COM10>>
+    0.07 [B] <<abierto COM5>>
+    0.08 [C] <<abierto COM13>>
+    1.62 [B] ============================
+    1.62 [B]   IREthernet — Nodo 0x2     
+    1.62 [B] ============================
+    1.62 [B] [IRETH] Iniciado. addr=0x2 sendPin=3 recvPin=8
+    1.62 [B] 
+    1.62 [B] === IREthernet Nodo 0x2 ===
+    1.62 [B]   B       → broadcast
+    1.62 [B]   1       → unicast a 0x1
+    1.62 [B]   3       → unicast a 0x3
+    1.65 [B]   A       → ráfaga (fuerza colisiones)
+    1.65 [B]   M <txt> → setear mensaje (ej: M HOLA DESDE NODO 2)
+    1.65 [B]   C       → borrar mensaje (vuelve a contador)
+    1.65 [B]   T <d> <n> → prueba: n mensajes a d (1/2/3/B), X aborta
+    1.72 [A] ============================
+    1.73 [A]   IREthernet — Nodo 0x1     
+    1.73 [A] ============================
+    1.73 [A] [IRETH] Iniciado. addr=0x1 sendPin=3 recvPin=8
+    1.73 [A] 
+    1.73 [A] === IREthernet Nodo 0x1 ===
+    1.73 [A]   B       → broadcast
+    1.73 [A]   2       → unicast a 0x2
+    1.73 [A]   3       → unicast a 0x3
+    1.74 [A]   A       → ráfaga (fuerza colisiones)
+    1.74 [A]   M <txt> → setear mensaje (ej: M HOLA MUNDO)
+    1.74 [A]   C       → borrar mensaje (vuelve a contador)
+    1.74 [A]   T <d> <n> → prueba: n mensajes a d (1/2/3/B), X aborta
+    1.75 [B]   P <d> <n> → armar prueba (arranca con un GO), X desarma
+    1.75 [B]   G [s]   → GO: arranque coordinado en s seg (3-60, def 3)
+    1.75 [B]   S       → estadísticas
+    1.75 [B]   R       → resetear estadísticas
+    1.75 [B]   ?       → este menú
+    1.75 [B]   [Mensaje activo]: ninguno (modo contador)
+    1.75 [B] ===========================
+    1.85 [A]   P <d> <n> → armar prueba (arranca con un GO), X desarma
+    1.85 [A]   G [s]   → GO: arranque coordinado en s seg (3-60, def 3)
+    1.85 [A]   S       → estadísticas
+    1.85 [A]   R       → resetear estadísticas
+    1.85 [A]   ?       → este menú
+    1.85 [A]   [Mensaje activo]: ninguno (modo contador)
+    1.85 [A] ===========================
+    2.72 [C] >>> ?
+    2.74 [C] 
+    2.74 [C] === IREthernet Nodo 0x3 (ESP32) ===
+    2.74 [C]   B       → broadcast
+    2.74 [C]   1       → unicast a 0x1
+    2.74 [C]   2       → unicast a 0x2
+    2.74 [C]   A       → ráfaga (fuerza colisiones)
+    2.74 [C]   M <txt> → setear mensaje (ej: M HOLA DESDE ESP32)
+    2.77 [C]   C       → borrar mensaje (vuelve a contador)
+    2.77 [C]   T <d> <n> → prueba: n mensajes a d (1/2/3/B), X aborta
+    2.77 [C]   P <d> <n> → armar prueba (arranca con un GO), X desarma
+    2.77 [C]   G [s]   → GO: arranque coordinado en s seg (3-60, def 3)
+    2.88 [C]   O [0|1] → resumen del canal / apagar o prender líneas [OBS]
+    2.88 [C]   S       → estadísticas
+    2.88 [C]   R       → resetear estadísticas
+    2.88 [C]   ?       → este menú
+    2.88 [C]   [Mensaje activo]: ninguno (modo contador)
+    2.88 [C] ====================================
+  158.74 [C] [WEB] Dispositivo conectado al AP (1 en total)
+  198.68 [C] [WEB] Cliente 0 conectado desde 192.168.4.2
+  225.35 [C] >>> R
+  225.35 [A] >>> R
+  225.35 [B] >>> R
+  225.40 [B] [APP] Estadísticas reseteadas
+  225.40 [A] [APP] Estadísticas reseteadas
+  225.45 [C] [APP] Estadísticas reseteadas
+  244.66 [A] >>> P 2 5
+  244.66 [B] >>> P 1 5
+  244.68 [A] [TEST] armada dst=0x2 n=5 (esperando GO)
+  244.74 [B] [TEST] armada dst=0x1 n=5 (esperando GO)
+  249.29 [C] >>> G 3
+  249.40 [C] [GO] Emitiendo GO, inicio en 3 s
+  249.60 [C] [IRETH] TX: dst=0xF seq=13 len=2 copia=1/3
+  249.68 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  249.78 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  250.42 [B] [IRETH] Frame recibido: src=0x3 dst=0xF type=0 seq=13 len=2
+  250.42 [B] [APP] RX ← src=0x3 seq=13 len=2 HEX: 52 03 
+  250.42 [B] [GO] origen=0x3 copia=0 ref_ms=248732 inicio_en_ms=2993 corrida=armada
+  250.43 [A] [IRETH] Frame recibido: src=0x3 dst=0xF type=0 seq=13 len=2
+  250.43 [A] [APP] RX ← src=0x3 seq=13 len=2 HEX: 52 03 
+  250.43 [A] [GO] origen=0x3 copia=0 ref_ms=249072 inicio_en_ms=2992 corrida=armada
+  250.67 [C] [IRETH] TX: dst=0xF seq=13 len=2 copia=2/3
+  250.74 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  250.75 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  251.48 [B] [IRETH] Frame recibido: src=0x3 dst=0xF type=0 seq=13 len=2
+  251.48 [B] [IRETH] Copia de broadcast repetida descartada (src=0x3 seq=13)
+  251.52 [A] [IRETH] Frame recibido: src=0x3 dst=0xF type=0 seq=13 len=2
+  251.52 [A] [IRETH] Copia de broadcast repetida descartada (src=0x3 seq=13)
+  251.72 [C] [IRETH] TX: dst=0xF seq=13 len=2 copia=3/3
+  251.81 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  251.84 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  252.47 [A] [IRETH] Frame recibido: src=0x3 dst=0xF type=0 seq=13 len=2
+  252.47 [A] [IRETH] Copia de broadcast repetida descartada (src=0x3 seq=13)
+  252.49 [C] [IRETH] Broadcast enviado (3/3 copias)
+  252.49 [C] [GO] origen=0x3 copia=0 ref_ms=264438 inicio_en_ms=861 corrida=ninguna
+  252.49 [C] [OBS] TX t=263599 dur=839 src=3 dst=F tipo=DATA seq=13 len=2 more=0 copia=0 nota=nueva
+  252.55 [B] [IRETH] Frame recibido: src=0x3 dst=0xF type=0 seq=13 len=2
+  252.55 [B] [IRETH] Copia de broadcast repetida descartada (src=0x3 seq=13)
+  252.62 [C] [OBS] TX t=264658 dur=839 src=3 dst=F tipo=DATA seq=13 len=2 more=0 copia=1 nota=copia_bcast
+  252.62 [C] [OBS] TX t=265717 dur=839 src=3 dst=F tipo=DATA seq=13 len=2 more=0 copia=2 nota=copia_bcast
+  253.40 [B] [TEST] inicio dst=0x1 n=5 bytes/msg=1 t_go_ms=3000
+  253.40 [B] [APP] TX → dst=0x1 contador=0
+  253.42 [A] [TEST] inicio dst=0x2 n=5 bytes/msg=1 t_go_ms=3000
+  253.42 [A] [APP] TX → dst=0x2 contador=0
+  253.62 [B] [IRETH] TX: dst=0x1 seq=0 len=2 intento=1
+  253.63 [A] [IRETH] TX: dst=0x2 seq=14 len=2 intento=1
+  253.83 [C] [DEBUG RX] proto=0 raw=0xD3B6EEBB addr=0x0 cmd=0x0
+  253.83 [C] [OBS] SUELTO t=267759 proto=0 addr=0x00 cmd=0x00
+  254.00 [C] [DEBUG RX] proto=0 raw=0x8249A815 addr=0x0 cmd=0x0
+  254.00 [C] [OBS] SUELTO t=267928 proto=0 addr=0x00 cmd=0x00
+  254.18 [C] [DEBUG RX] proto=0 raw=0x19F28562 addr=0x0 cmd=0x0
+  254.18 [C] [OBS] SUELTO t=268096 proto=0 addr=0x00 cmd=0x00
+  254.35 [C] [DEBUG RX] proto=0 raw=0xFEA077D4 addr=0x0 cmd=0x0
+  254.35 [C] [OBS] SUELTO t=268265 proto=0 addr=0x00 cmd=0x00
+  254.52 [C] [DEBUG RX] proto=0 raw=0xF7F3EECB addr=0x0 cmd=0x0
+  254.52 [C] [OBS] SUELTO t=268433 proto=0 addr=0x00 cmd=0x00
+  255.37 [C] [CHAN] t=269450 ventana_ms=30000 ocupado_pct=9.5 propio_pct=8.4 rx=0 tx=3 errores=0 sueltos=5 perdidos=0
+  255.37 [C] [CHAN-ERR] hdr_timeout=0 len_timeout=0 len_invalido=0 payload_timeout=0 cs_timeout=0 end_invalido=0 checksum=0
+  255.48 [C] [LINK] 3>F data=1 retx=0 copias=2 ack=0 ack_perdido=0 sin_ack=0 pendiente=0 bytes=2 lat_ack_ms=0
+  256.41 [A] [IRETH] Sin ACK (timeout). Reintento 1
+  256.41 [A] [IRETH] Backoff tras fallo 200 ms (CW=4)
+  256.50 [B] [IRETH] Sin ACK (timeout). Reintento 1
+  256.50 [B] [IRETH] Backoff tras fallo 200 ms (CW=4)
+  256.83 [B] [IRETH] TX: dst=0x1 seq=0 len=2 intento=2
+  256.85 [A] [IRETH] TX: dst=0x2 seq=14 len=2 intento=2
+  257.10 [C] [DEBUG RX] proto=0 raw=0xD20111A0 addr=0x0 cmd=0x0
+  257.10 [C] [OBS] SUELTO t=271022 proto=0 addr=0x00 cmd=0x00
+  257.27 [C] [DEBUG RX] proto=0 raw=0x63676B01 addr=0x0 cmd=0x0
+  257.27 [C] [OBS] SUELTO t=271190 proto=0 addr=0x00 cmd=0x00
+  257.43 [C] [DEBUG RX] proto=2 raw=0x1800002 addr=0x0 cmd=0x0
+  257.43 [C] [OBS] SUELTO t=271359 proto=2 addr=0x00 cmd=0x00
+  257.60 [C] [DEBUG RX] proto=2 raw=0xC00030 addr=0x0 cmd=0x0
+  257.60 [C] [OBS] SUELTO t=271527 proto=2 addr=0x00 cmd=0x00
+  257.77 [C] [DEBUG RX] proto=0 raw=0xE9FDCA87 addr=0x0 cmd=0x0
+  257.77 [C] [OBS] SUELTO t=271696 proto=0 addr=0x00 cmd=0x00
+  259.74 [B] [IRETH] Sin ACK (timeout). Reintento 2
+  259.74 [B] [IRETH] Backoff tras fallo 1200 ms (CW=8)
+  259.75 [A] [IRETH] Sin ACK (timeout). Reintento 2
+  259.75 [A] [IRETH] Backoff tras fallo 800 ms (CW=8)
+  260.72 [A] [IRETH] TX: dst=0x2 seq=14 len=2 intento=3
+  260.95 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  261.55 [B] [IRETH] Frame recibido: src=0x1 dst=0x2 type=0 seq=14 len=2
+  261.62 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  261.62 [C] [OBS] RX t=274867 dur=740 src=1 dst=2 tipo=DATA seq=14 len=2 more=0 copia=0 nota=nueva
+  261.65 [B] [IRETH] Enviando ACK seq=14 a dst=0x1
+  261.88 [A] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  261.91 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  262.39 [B] [IRETH] Trama recibida durante TX encolada (1 en cola)
+  262.40 [A] [IRETH] ACK recibido. TX exitoso
+  262.40 [A] [APP] TX → dst=0x2 contador=1
+  262.40 [A] [IRETH] NAV activo, esperando 999 ms
+  262.42 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  262.42 [C] [OBS] RX t=275838 dur=573 src=2 dst=1 tipo=ACK seq=14 len=0 more=0 copia=0 nota=ack lat_ms=804
+  262.60 [B] [IRETH] TX: dst=0x1 seq=0 len=2 intento=3
+  262.80 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  263.47 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=0 len=2
+  263.49 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  263.49 [C] [OBS] RX t=276733 dur=741 src=2 dst=1 tipo=DATA seq=0 len=2 more=0 copia=0 nota=nueva
+  263.58 [A] [IRETH] Enviando ACK seq=0 a dst=0x2
+  263.68 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  263.78 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  264.22 [A] [IRETH] Trama recibida durante TX encolada (1 en cola)
+  264.22 [A] [IRETH] Backoff 200 ms (CW=2)
+  264.22 [B] [IRETH] ACK recibido. TX exitoso
+  264.22 [B] [APP] RX ← src=0x1 seq=14 len=2 HEX: 03 00 
+  264.22 [B]    [Dato simple] Contador: 0
+  264.22 [B] [APP] TX → dst=0x1 contador=1
+  264.22 [B] [IRETH] NAV activo, esperando 993 ms
+  264.30 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  264.30 [C] [OBS] RX t=277705 dur=572 src=1 dst=2 tipo=ACK seq=0 len=0 more=0 copia=0 nota=ack lat_ms=803
+  264.66 [A] [IRETH] TX: dst=0x2 seq=15 len=2 intento=1
+  264.87 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  265.52 [B] [IRETH] Frame recibido: src=0x1 dst=0x2 type=0 seq=15 len=2
+  265.55 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  265.55 [C] [OBS] RX t=278798 dur=741 src=1 dst=2 tipo=DATA seq=15 len=2 more=0 copia=0 nota=nueva
+  265.63 [B] [IRETH] Enviando ACK seq=15 a dst=0x1
+  265.85 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  265.85 [A] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  266.27 [A] [IRETH] ACK recibido. TX exitoso
+  266.27 [A] [APP] RX ← src=0x2 seq=0 len=2 HEX: 03 00 
+  266.27 [A]    [Dato simple] Contador: 0
+  266.27 [A] [APP] TX → dst=0x2 contador=2
+  266.27 [A] [IRETH] NAV activo, esperando 994 ms
+  266.27 [B] [IRETH] Trama recibida durante TX encolada (1 en cola)
+  266.27 [B] [IRETH] Backoff 0 ms (CW=2)
+  266.35 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  266.35 [C] [OBS] RX t=279770 dur=573 src=2 dst=1 tipo=ACK seq=15 len=0 more=0 copia=0 nota=ack lat_ms=804
+  266.49 [B] [IRETH] TX: dst=0x1 seq=1 len=2 intento=1
+  266.73 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  267.35 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=1 len=2
+  267.42 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  267.42 [C] [OBS] RX t=280665 dur=742 src=2 dst=1 tipo=DATA seq=1 len=2 more=0 copia=0 nota=nueva
+  267.47 [A] [IRETH] Enviando ACK seq=1 a dst=0x2
+  267.68 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  267.71 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  268.20 [A] [IRETH] Trama recibida durante TX encolada (1 en cola)
+  268.20 [A] [IRETH] Backoff 200 ms (CW=2)
+  268.20 [B] [IRETH] ACK recibido. TX exitoso
+  268.20 [B] [APP] RX ← src=0x1 seq=15 len=2 HEX: 03 01 
+  268.20 [B]    [Dato simple] Contador: 1
+  268.20 [B] [APP] TX → dst=0x1 contador=2
+  268.20 [B] [IRETH] NAV activo, esperando 992 ms
+  268.22 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  268.22 [C] [OBS] RX t=281637 dur=572 src=1 dst=2 tipo=ACK seq=1 len=0 more=0 copia=0 nota=ack lat_ms=802
+  268.53 [A] [IRETH] TX: dst=0x2 seq=0 len=2 intento=1
+  268.80 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  269.38 [B] [IRETH] Frame recibido: src=0x1 dst=0x2 type=0 seq=0 len=2
+  269.48 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  269.48 [C] [OBS] RX t=282731 dur=741 src=1 dst=2 tipo=DATA seq=0 len=2 more=0 copia=0 nota=nueva
+  269.58 [B] [IRETH] Enviando ACK seq=0 a dst=0x1
+  269.70 [A] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  269.78 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  270.23 [A] [IRETH] ACK recibido. TX exitoso
+  270.23 [A] [APP] RX ← src=0x2 seq=1 len=2 HEX: 03 01 
+  270.23 [A]    [Dato simple] Contador: 1
+  270.23 [A] [APP] TX → dst=0x2 contador=3
+  270.23 [A] [IRETH] NAV activo, esperando 994 ms
+  270.23 [B] [IRETH] Trama recibida durante TX encolada (1 en cola)
+  270.23 [B] [IRETH] Backoff 0 ms (CW=2)
+  270.29 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  270.29 [C] [OBS] RX t=283702 dur=574 src=2 dst=1 tipo=ACK seq=0 len=0 more=0 copia=0 nota=ack lat_ms=804
+  270.45 [B] [IRETH] TX: dst=0x1 seq=2 len=2 intento=1
+  270.67 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  271.30 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=2 len=2
+  271.35 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  271.35 [C] [OBS] RX t=284598 dur=741 src=2 dst=1 tipo=DATA seq=2 len=2 more=0 copia=0 nota=nueva
+  271.41 [A] [IRETH] Enviando ACK seq=2 a dst=0x2
+  271.63 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  271.65 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  272.05 [B] [IRETH] ACK recibido. TX exitoso
+  272.05 [B] [APP] RX ← src=0x1 seq=0 len=2 HEX: 03 02 
+  272.15 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  272.15 [C] [OBS] RX t=285570 dur=572 src=1 dst=2 tipo=ACK seq=2 len=0 more=0 copia=0 nota=ack lat_ms=803
+  272.15 [B]    [Dato simple] Contador: 2
+  272.15 [B] [APP] TX → dst=0x1 contador=3
+  272.15 [B] [IRETH] NAV activo, esperando 994 ms
+  272.15 [A] [IRETH] Trama recibida durante TX encolada (1 en cola)
+  272.15 [A] [IRETH] Backoff 200 ms (CW=2)
+  272.48 [A] [IRETH] TX: dst=0x2 seq=1 len=2 intento=1
+  272.73 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  273.33 [B] [IRETH] Frame recibido: src=0x1 dst=0x2 type=0 seq=1 len=2
+  273.43 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  273.43 [C] [OBS] RX t=286664 dur=740 src=1 dst=2 tipo=DATA seq=1 len=2 more=0 copia=0 nota=nueva
+  273.44 [B] [IRETH] Enviando ACK seq=1 a dst=0x1
+  273.65 [A] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  273.72 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  274.20 [A] [IRETH] ACK recibido. TX exitoso
+  274.20 [A] [APP] RX ← src=0x2 seq=2 len=2 HEX: 03 02 
+  274.20 [A]    [Dato simple] Contador: 2
+  274.20 [A] [APP] TX → dst=0x2 contador=4
+  274.20 [A] [IRETH] NAV activo, esperando 994 ms
+  274.20 [B] [IRETH] Trama recibida durante TX encolada (1 en cola)
+  274.20 [B] [IRETH] Backoff 0 ms (CW=2)
+  274.22 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  274.22 [C] [OBS] RX t=287635 dur=573 src=2 dst=1 tipo=ACK seq=1 len=0 more=0 copia=0 nota=ack lat_ms=804
+  274.41 [B] [IRETH] TX: dst=0x1 seq=3 len=2 intento=1
+  274.60 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  275.26 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=3 len=2
+  275.30 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  275.30 [C] [OBS] RX t=288531 dur=742 src=2 dst=1 tipo=DATA seq=3 len=2 more=0 copia=0 nota=nueva
+  275.37 [A] [IRETH] Enviando ACK seq=3 a dst=0x2
+  275.48 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  275.58 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  276.01 [B] [IRETH] ACK recibido. TX exitoso
+  276.01 [B] [APP] RX ← src=0x1 seq=1 len=2 HEX: 03 03 
+  276.01 [B]    [Dato simple] Contador: 3
+  276.01 [B] [APP] TX → dst=0x1 contador=4
+  276.01 [B] [IRETH] NAV activo, esperando 994 ms
+  276.01 [A] [IRETH] Trama recibida durante TX encolada (1 en cola)
+  276.01 [A] [IRETH] Backoff 200 ms (CW=2)
+  276.09 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  276.09 [C] [OBS] RX t=289503 dur=572 src=1 dst=2 tipo=ACK seq=3 len=0 more=0 copia=0 nota=ack lat_ms=802
+  276.44 [A] [IRETH] TX: dst=0x2 seq=2 len=2 intento=1
+  276.67 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  277.30 [B] [IRETH] Frame recibido: src=0x1 dst=0x2 type=0 seq=2 len=2
+  277.35 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  277.35 [C] [OBS] RX t=290598 dur=740 src=1 dst=2 tipo=DATA seq=2 len=2 more=0 copia=0 nota=nueva
+  277.40 [B] [IRETH] Enviando ACK seq=2 a dst=0x1
+  277.62 [A] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  277.65 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  278.05 [A] [IRETH] ACK recibido. TX exitoso
+  278.05 [A] [APP] RX ← src=0x2 seq=3 len=2 HEX: 03 03 
+  278.15 [A]    [Dato simple] Contador: 3
+  278.15 [A] [TEST] fin dst=0x2 enviados=5 ok=5 ms=24746 goodput_Bps=0.20
+  278.15 [A] [STATS] addr=0x1 txFrames=7 txRetries=2 txOk=5 txFail=0 deferrals=4 rxData=4 rxDup=0 rxErrors=0 rxOthers=0
+  278.15 [A] [APPSTATS] msgsOk=0 msgsDropped=0 dataRx=4
+  278.15 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  278.15 [C] [OBS] RX t=291569 dur=573 src=2 dst=1 tipo=ACK seq=2 len=0 more=0 copia=0 nota=ack lat_ms=804
+  278.15 [B] [IRETH] Trama recibida durante TX encolada (1 en cola)
+  278.15 [B] [IRETH] Backoff 200 ms (CW=2)
+  278.48 [B] [IRETH] TX: dst=0x1 seq=4 len=2 intento=1
+  278.70 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  278.74 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  279.35 [A] [IRETH] Frame recibido: src=0x2 dst=0x1 type=0 seq=4 len=2
+  279.42 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  279.42 [C] [OBS] RX t=292665 dur=742 src=2 dst=1 tipo=DATA seq=4 len=2 more=0 copia=0 nota=nueva
+  279.46 [A] [IRETH] Enviando ACK seq=4 a dst=0x2
+  279.68 [B] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  279.72 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  280.13 [B] [IRETH] ACK recibido. TX exitoso
+  280.13 [B] [APP] RX ← src=0x1 seq=2 len=2 HEX: 03 04 
+  280.13 [B]    [Dato simple] Contador: 4
+  280.13 [B] [TEST] fin dst=0x1 enviados=5 ok=5 ms=26765 goodput_Bps=0.19
+  280.21 [A] [APP] RX ← src=0x2 seq=4 len=2 HEX: 03 04 
+  280.21 [A]    [Dato simple] Contador: 4
+  280.23 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  280.23 [C] [OBS] RX t=293637 dur=573 src=1 dst=2 tipo=ACK seq=4 len=0 more=0 copia=0 nota=ack lat_ms=803
+  280.23 [B] [STATS] addr=0x2 txFrames=7 txRetries=2 txOk=5 txFail=0 deferrals=4 rxData=5 rxDup=0 rxErrors=0 rxOthers=0
+  280.23 [B] [APPSTATS] msgsOk=0 msgsDropped=0 dataRx=5
+  285.37 [C] [CHAN] t=299450 ventana_ms=60000 ocupado_pct=27.2 propio_pct=4.2 rx=20 tx=3 errores=0 sueltos=10 perdidos=0
+  285.37 [C] [CHAN-ERR] hdr_timeout=0 len_timeout=0 len_invalido=0 payload_timeout=0 cs_timeout=0 end_invalido=0 checksum=0
+  285.39 [C] [LINK] 3>F data=1 retx=0 copias=2 ack=0 ack_perdido=0 sin_ack=0 pendiente=0 bytes=2 lat_ack_ms=0
+  285.39 [C] [LINK] 1>2 data=5 retx=0 copias=0 ack=5 ack_perdido=0 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=804
+  285.50 [C] [LINK] 2>1 data=5 retx=0 copias=0 ack=5 ack_perdido=0 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=802
+  349.99 [C] >>> O
+  350.01 [C] [CHAN] t=364095 ventana_ms=124645 ocupado_pct=13.1 propio_pct=2.0 rx=20 tx=3 errores=0 sueltos=10 perdidos=0
+  350.01 [C] [CHAN-ERR] hdr_timeout=0 len_timeout=0 len_invalido=0 payload_timeout=0 cs_timeout=0 end_invalido=0 checksum=0
+  350.03 [C] [LINK] 3>F data=1 retx=0 copias=2 ack=0 ack_perdido=0 sin_ack=0 pendiente=0 bytes=2 lat_ack_ms=0
+  350.03 [C] [LINK] 1>2 data=5 retx=0 copias=0 ack=5 ack_perdido=0 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=804
+  350.15 [C] [LINK] 2>1 data=5 retx=0 copias=0 ack=5 ack_perdido=0 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=802
+  351.61 [C] >>> O 0
+  351.71 [C] [APP] Líneas [OBS] desactivadas
+  356.85 [A] >>> G 3
+  356.88 [A] [GO] Emitiendo GO, inicio en 3 s
+  357.09 [A] [IRETH] TX: dst=0xF seq=10 len=2 copia=1/3
+  357.31 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  357.35 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  357.94 [B] [IRETH] Frame recibido: src=0x1 dst=0xF type=0 seq=10 len=2
+  357.94 [B] [APP] RX ← src=0x1 seq=10 len=2 HEX: 52 03 
+  357.94 [B] [GO] origen=0x1 copia=0 ref_ms=356285 inicio_en_ms=2992 corrida=ninguna
+  358.02 [C] [IRETH] Frame recibido: src=0x1 dst=0xF type=0 seq=10 len=2
+  358.02 [C] [APP] RX ← src=0x1 seq=10 len=2 HEX: 52 03 
+  358.02 [C] [GO] origen=0x1 copia=0 ref_ms=372006 inicio_en_ms=2999 corrida=ninguna
+  358.16 [A] [IRETH] TX: dst=0xF seq=10 len=2 copia=2/3
+  358.38 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  358.41 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  359.02 [B] [IRETH] Frame recibido: src=0x1 dst=0xF type=0 seq=10 len=2
+  359.02 [B] [IRETH] Copia de broadcast repetida descartada (src=0x1 seq=10)
+  359.08 [C] [IRETH] Frame recibido: src=0x1 dst=0xF type=0 seq=10 len=2
+  359.08 [C] [IRETH] Copia de broadcast repetida descartada (src=0x1 seq=10)
+  359.23 [A] [IRETH] TX: dst=0xF seq=10 len=2 copia=3/3
+  359.44 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  359.46 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  360.09 [A] [IRETH] Broadcast enviado (3/3 copias)
+  360.09 [A] [GO] origen=0x1 copia=0 ref_ms=356804 inicio_en_ms=851 corrida=ninguna
+  360.09 [B] [IRETH] Frame recibido: src=0x1 dst=0xF type=0 seq=10 len=2
+  360.09 [B] [IRETH] Copia de broadcast repetida descartada (src=0x1 seq=10)
+  360.14 [C] [IRETH] Frame recibido: src=0x1 dst=0xF type=0 seq=10 len=2
+  360.14 [C] [IRETH] Copia de broadcast repetida descartada (src=0x1 seq=10)
+  364.89 [C] >>> O
+  364.91 [C] [CHAN] t=378998 ventana_ms=139548 ocupado_pct=13.3 propio_pct=1.8 rx=23 tx=3 errores=0 sueltos=10 perdidos=0
+  364.91 [C] [CHAN-ERR] hdr_timeout=0 len_timeout=0 len_invalido=0 payload_timeout=0 cs_timeout=0 end_invalido=0 checksum=0
+  364.94 [C] [LINK] 3>F data=1 retx=0 copias=2 ack=0 ack_perdido=0 sin_ack=0 pendiente=0 bytes=2 lat_ack_ms=0
+  364.94 [C] [LINK] 1>2 data=5 retx=0 copias=0 ack=5 ack_perdido=0 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=804
+  365.05 [C] [LINK] 2>1 data=5 retx=0 copias=0 ack=5 ack_perdido=0 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=802
+  365.05 [C] [LINK] 1>F data=1 retx=0 copias=2 ack=0 ack_perdido=0 sin_ack=0 pendiente=0 bytes=2 lat_ack_ms=0
+  381.21 [C] >>> O 1
+  381.32 [C] [APP] Líneas [OBS] activadas
+  382.83 [B] >>> G 5
+  382.86 [B] [GO] Emitiendo GO, inicio en 5 s
+  383.08 [B] [IRETH] TX: dst=0xF seq=15 len=2 copia=1/3
+  383.29 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  383.32 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  383.90 [C] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=15 len=2
+  383.90 [C] [APP] RX ← src=0x2 seq=15 len=2 HEX: 52 05 
+  383.90 [C] [GO] origen=0x2 copia=0 ref_ms=397987 inicio_en_ms=4999 corrida=ninguna
+  383.92 [A] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=15 len=2
+  383.92 [A] [APP] RX ← src=0x2 seq=15 len=2 HEX: 52 05 
+  383.92 [A] [GO] origen=0x2 copia=0 ref_ms=382837 inicio_en_ms=4993 corrida=ninguna
+  384.01 [C] [OBS] RX t=397245 dur=742 src=2 dst=F tipo=DATA seq=15 len=2 more=0 copia=0 nota=nueva
+  384.13 [B] [IRETH] TX: dst=0xF seq=15 len=2 copia=2/3
+  384.34 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  384.38 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  384.98 [A] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=15 len=2
+  384.98 [A] [IRETH] Copia de broadcast repetida descartada (src=0x2 seq=15)
+  385.07 [C] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=15 len=2
+  385.07 [C] [IRETH] Copia de broadcast repetida descartada (src=0x2 seq=15)
+  385.07 [C] [OBS] RX t=398307 dur=742 src=2 dst=F tipo=DATA seq=15 len=2 more=0 copia=1 nota=copia_bcast
+  385.19 [B] [IRETH] TX: dst=0xF seq=15 len=2 copia=3/3
+  385.41 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  385.44 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  386.05 [A] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=15 len=2
+  386.05 [A] [IRETH] Copia de broadcast repetida descartada (src=0x2 seq=15)
+  386.05 [B] [IRETH] Broadcast enviado (3/3 copias)
+  386.05 [B] [GO] origen=0x2 copia=0 ref_ms=382256 inicio_en_ms=2854 corrida=ninguna
+  386.13 [C] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=15 len=2
+  386.13 [C] [IRETH] Copia de broadcast repetida descartada (src=0x2 seq=15)
+  386.13 [C] [OBS] RX t=399369 dur=742 src=2 dst=F tipo=DATA seq=15 len=2 more=0 copia=2 nota=copia_bcast
+  394.91 [C] [CHAN] t=408998 ventana_ms=169548 ocupado_pct=12.3 propio_pct=1.5 rx=26 tx=3 errores=0 sueltos=10 perdidos=0
+  394.91 [C] [CHAN-ERR] hdr_timeout=0 len_timeout=0 len_invalido=0 payload_timeout=0 cs_timeout=0 end_invalido=0 checksum=0
+  394.93 [C] [LINK] 3>F data=1 retx=0 copias=2 ack=0 ack_perdido=0 sin_ack=0 pendiente=0 bytes=2 lat_ack_ms=0
+  394.93 [C] [LINK] 1>2 data=5 retx=0 copias=0 ack=5 ack_perdido=0 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=804
+  395.06 [C] [LINK] 2>1 data=5 retx=0 copias=0 ack=5 ack_perdido=0 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=802
+  395.06 [C] [LINK] 1>F data=1 retx=0 copias=2 ack=0 ack_perdido=0 sin_ack=0 pendiente=0 bytes=2 lat_ack_ms=0
+  395.06 [C] [LINK] 2>F data=1 retx=0 copias=2 ack=0 ack_perdido=0 sin_ack=0 pendiente=0 bytes=2 lat_ack_ms=0
+  403.12 [A] >>> R
+  403.12 [B] >>> R
+  403.13 [C] >>> R
+  403.16 [A] [APP] Estadísticas reseteadas
+  403.16 [B] [APP] Estadísticas reseteadas
+  403.23 [C] [APP] Estadísticas reseteadas
+  404.74 [A] >>> T 2 5
+  404.76 [A] [TEST] inicio dst=0x2 n=5 bytes/msg=1
+  404.76 [A] [APP] TX → dst=0x2 contador=5
+  404.97 [A] [IRETH] TX: dst=0x2 seq=3 len=2 intento=1
+  405.19 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  405.24 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  405.83 [B] [IRETH] Frame recibido: src=0x1 dst=0x2 type=0 seq=3 len=2
+  405.91 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  405.91 [C] [OBS] RX t=419159 dur=740 src=1 dst=2 tipo=DATA seq=3 len=2 more=0 copia=0 nota=nueva
+  405.94 [B] [IRETH] Enviando ACK seq=3 a dst=0x1
+  406.15 [A] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  406.21 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  406.68 [A] [IRETH] ACK recibido. TX exitoso
+  406.68 [A] [APP] TX → dst=0x2 contador=6
+  406.68 [A] [IRETH] NAV activo, esperando 1000 ms
+  406.68 [B] [APP] RX ← src=0x1 seq=3 len=2 HEX: 03 05 
+  406.68 [B]    [Dato simple] Contador: 5
+  406.71 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  406.71 [C] [OBS] RX t=420130 dur=573 src=2 dst=1 tipo=ACK seq=3 len=0 more=0 copia=0 nota=ack lat_ms=804
+  407.65 [A] [IRETH] Backoff 0 ms (CW=2)
+  407.86 [A] [IRETH] TX: dst=0x2 seq=4 len=2 intento=1
+  408.07 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  408.09 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  408.72 [B] [IRETH] Frame recibido: src=0x1 dst=0x2 type=0 seq=4 len=2
+  408.76 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  408.76 [C] [OBS] RX t=422014 dur=740 src=1 dst=2 tipo=DATA seq=4 len=2 more=0 copia=0 nota=nueva
+  408.83 [B] [IRETH] Enviando ACK seq=4 a dst=0x1
+  409.04 [A] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  409.06 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  409.47 [A] [IRETH] ACK recibido. TX exitoso
+  409.47 [A] [APP] TX → dst=0x2 contador=7
+  409.47 [A] [IRETH] NAV activo, esperando 999 ms
+  409.47 [B] [APP] RX ← src=0x1 seq=4 len=2 HEX: 03 06 
+  409.47 [B]    [Dato simple] Contador: 6
+  409.58 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  409.58 [C] [OBS] RX t=422985 dur=574 src=2 dst=1 tipo=ACK seq=4 len=0 more=0 copia=0 nota=ack lat_ms=805
+  410.54 [A] [IRETH] Backoff 0 ms (CW=2)
+  410.76 [A] [IRETH] TX: dst=0x2 seq=5 len=2 intento=1
+  410.86 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  410.94 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  411.61 [B] [IRETH] Frame recibido: src=0x1 dst=0x2 type=0 seq=5 len=2
+  411.63 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  411.63 [C] [OBS] RX t=424868 dur=741 src=1 dst=2 tipo=DATA seq=5 len=2 more=0 copia=0 nota=nueva
+  411.72 [B] [IRETH] Enviando ACK seq=5 a dst=0x1
+  411.83 [A] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  411.91 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  412.36 [A] [IRETH] ACK recibido. TX exitoso
+  412.36 [A] [APP] TX → dst=0x2 contador=8
+  412.36 [A] [IRETH] NAV activo, esperando 999 ms
+  412.36 [B] [APP] RX ← src=0x1 seq=5 len=2 HEX: 03 07 
+  412.36 [B]    [Dato simple] Contador: 7
+  412.43 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  412.43 [C] [OBS] RX t=425839 dur=574 src=2 dst=1 tipo=ACK seq=5 len=0 more=0 copia=0 nota=ack lat_ms=804
+  413.33 [A] [IRETH] Backoff 200 ms (CW=2)
+  413.76 [A] [IRETH] TX: dst=0x2 seq=6 len=2 intento=1
+  413.89 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  413.99 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  414.66 [B] [IRETH] Frame recibido: src=0x1 dst=0x2 type=0 seq=6 len=2
+  414.67 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  414.67 [C] [OBS] RX t=427923 dur=740 src=1 dst=2 tipo=DATA seq=6 len=2 more=0 copia=0 nota=nueva
+  414.76 [B] [IRETH] Enviando ACK seq=6 a dst=0x1
+  414.94 [A] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  414.96 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  415.37 [A] [IRETH] ACK recibido. TX exitoso
+  415.37 [A] [APP] TX → dst=0x2 contador=9
+  415.37 [A] [IRETH] NAV activo, esperando 999 ms
+  415.40 [B] [APP] RX ← src=0x1 seq=6 len=2 HEX: 03 08 
+  415.40 [B]    [Dato simple] Contador: 8
+  415.48 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  415.48 [C] [OBS] RX t=428894 dur=573 src=2 dst=1 tipo=ACK seq=6 len=0 more=0 copia=0 nota=ack lat_ms=804
+  416.44 [A] [IRETH] Backoff 200 ms (CW=2)
+  416.86 [A] [IRETH] TX: dst=0x2 seq=7 len=2 intento=1
+  417.00 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  417.04 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  417.64 [B] [IRETH] Frame recibido: src=0x1 dst=0x2 type=0 seq=7 len=2
+  417.73 [C] [IRETH] Frame para otro nodo (dst=0x2), ignorando
+  417.73 [C] [OBS] RX t=430976 dur=741 src=1 dst=2 tipo=DATA seq=7 len=2 more=0 copia=0 nota=nueva
+  417.75 [B] [IRETH] Enviando ACK seq=7 a dst=0x1
+  417.93 [A] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  418.02 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  418.47 [A] [IRETH] ACK recibido. TX exitoso
+  418.47 [A] [TEST] fin dst=0x2 enviados=5 ok=5 ms=13694 goodput_Bps=0.37
+  418.47 [A] [STATS] addr=0x1 txFrames=5 txRetries=0 txOk=5 txFail=0 deferrals=4 rxData=0 rxDup=0 rxErrors=0 rxOthers=0
+  418.47 [A] [APPSTATS] msgsOk=0 msgsDropped=0 dataRx=0
+  418.50 [B] [APP] RX ← src=0x1 seq=7 len=2 HEX: 03 09 
+  418.50 [B]    [Dato simple] Contador: 9
+  418.53 [C] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  418.53 [C] [OBS] RX t=431948 dur=573 src=2 dst=1 tipo=ACK seq=7 len=0 more=0 copia=0 nota=ack lat_ms=804
+  421.83 [C] >>> O
+  421.86 [C] [CHAN] t=435943 ventana_ms=18710 ocupado_pct=35.1 propio_pct=0.0 rx=10 tx=0 errores=0 sueltos=0 perdidos=0
+  421.86 [C] [CHAN-ERR] hdr_timeout=0 len_timeout=0 len_invalido=0 payload_timeout=0 cs_timeout=0 end_invalido=0 checksum=0
+  421.97 [C] [LINK] 1>2 data=5 retx=0 copias=0 ack=5 ack_perdido=0 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=804
+  430.28 [C] >>> T 1 10
+  430.41 [C] [TEST] inicio dst=0x1 n=10 bytes/msg=1
+  430.41 [C] [APP] TX → dst=0x1 contador=0
+  430.59 [C] [IRETH] TX: dst=0x1 seq=5 len=2 intento=1
+  430.71 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  430.71 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  431.44 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=5 len=2
+  431.44 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  431.56 [A] [IRETH] Enviando ACK seq=5 a dst=0x3
+  431.66 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  431.74 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  432.16 [C] [IRETH] ACK recibido. TX exitoso
+  432.16 [C] [OBS] TX t=444595 dur=839 src=3 dst=1 tipo=DATA seq=5 len=2 more=0 copia=0 nota=nueva
+  432.16 [C] [OBS] RX t=445673 dur=572 src=1 dst=3 tipo=ACK seq=5 len=0 more=0 copia=0 nota=ack lat_ms=811
+  432.16 [C] [APP] TX → dst=0x1 contador=1
+  432.19 [A] [APP] RX ← src=0x3 seq=5 len=2 HEX: 03 00 
+  432.19 [A]    [Dato simple] Contador: 0
+  432.19 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+  432.27 [C] [IRETH] NAV activo, esperando 1000 ms
+  433.26 [C] [IRETH] Backoff 200 ms (CW=2)
+  433.65 [C] [IRETH] TX: dst=0x1 seq=6 len=2 intento=1
+  433.77 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  433.77 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  434.42 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=6 len=2
+  434.42 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  434.53 [A] [IRETH] Enviando ACK seq=6 a dst=0x3
+  434.76 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  434.79 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  435.21 [C] [IRETH] ACK recibido. TX exitoso
+  435.21 [C] [OBS] TX t=447646 dur=839 src=3 dst=1 tipo=DATA seq=6 len=2 more=0 copia=0 nota=nueva
+  435.21 [C] [OBS] RX t=448724 dur=572 src=1 dst=3 tipo=ACK seq=6 len=0 more=0 copia=0 nota=ack lat_ms=811
+  435.21 [C] [APP] TX → dst=0x1 contador=2
+  435.29 [A] [APP] RX ← src=0x3 seq=6 len=2 HEX: 03 01 
+  435.29 [A]    [Dato simple] Contador: 1
+  435.29 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+  435.32 [C] [IRETH] NAV activo, esperando 999 ms
+  436.31 [C] [IRETH] Backoff 200 ms (CW=2)
+  436.69 [C] [IRETH] TX: dst=0x1 seq=7 len=2 intento=1
+  436.79 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  436.79 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  437.54 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=7 len=2
+  437.54 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  437.64 [A] [IRETH] Enviando ACK seq=7 a dst=0x3
+  437.74 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  437.84 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  438.26 [C] [IRETH] ACK recibido. TX exitoso
+  438.26 [C] [OBS] TX t=450696 dur=839 src=3 dst=1 tipo=DATA seq=7 len=2 more=0 copia=0 nota=nueva
+  438.26 [C] [OBS] RX t=451774 dur=572 src=1 dst=3 tipo=ACK seq=7 len=0 more=0 copia=0 nota=ack lat_ms=811
+  438.26 [C] [APP] TX → dst=0x1 contador=3
+  438.27 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+  438.27 [A] [APP] RX ← src=0x3 seq=7 len=2 HEX: 03 02 
+  438.27 [A]    [Dato simple] Contador: 2
+  438.38 [C] [IRETH] NAV activo, esperando 1000 ms
+  439.34 [C] [IRETH] Backoff 0 ms (CW=2)
+  439.56 [C] [IRETH] TX: dst=0x1 seq=8 len=2 intento=1
+  439.65 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  439.65 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  440.29 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=8 len=2
+  440.40 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  440.51 [A] [IRETH] Enviando ACK seq=8 a dst=0x3
+  440.61 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  440.69 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  441.11 [C] [IRETH] ACK recibido. TX exitoso
+  441.11 [C] [OBS] TX t=453547 dur=839 src=3 dst=1 tipo=DATA seq=8 len=2 more=0 copia=0 nota=nueva
+  441.11 [C] [OBS] RX t=454625 dur=572 src=1 dst=3 tipo=ACK seq=8 len=0 more=0 copia=0 nota=ack lat_ms=811
+  441.11 [C] [APP] TX → dst=0x1 contador=4
+  441.14 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+  441.14 [A] [APP] RX ← src=0x3 seq=8 len=2 HEX: 03 03 
+  441.14 [A]    [Dato simple] Contador: 3
+  441.22 [C] [IRETH] NAV activo, esperando 1000 ms
+  442.20 [C] [IRETH] Backoff 200 ms (CW=2)
+  442.61 [C] [IRETH] TX: dst=0x1 seq=9 len=2 intento=1
+  442.74 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  442.74 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  443.38 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  443.81 [A] [IRETH] Timeout en payload pkt
+  445.47 [C] [IRETH] Sin ACK (timeout). Reintento 1
+  445.47 [C] [IRETH] Backoff tras fallo 200 ms (CW=4)
+  445.85 [C] [IRETH] TX: dst=0x1 seq=9 len=2 intento=2
+  445.94 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  445.94 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  446.70 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  446.70 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=9 len=2
+  446.81 [A] [IRETH] Enviando ACK seq=9 a dst=0x3
+  446.91 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  447.00 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  447.42 [C] [IRETH] ACK recibido. TX exitoso
+  447.42 [C] [OBS] TX t=456598 dur=839 src=3 dst=1 tipo=DATA seq=9 len=2 more=0 copia=0 nota=nueva
+  447.42 [C] [OBS] TX t=459857 dur=839 src=3 dst=1 tipo=DATA seq=9 len=2 more=0 copia=0 nota=retx
+  447.44 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+  447.44 [A] [APP] RX ← src=0x3 seq=9 len=2 HEX: 03 04 
+  447.44 [A]    [Dato simple] Contador: 4
+  447.54 [C] [OBS] RX t=460935 dur=572 src=1 dst=3 tipo=ACK seq=9 len=0 more=0 copia=0 nota=ack lat_ms=811
+  447.54 [C] [APP] TX → dst=0x1 contador=5
+  447.54 [C] [IRETH] NAV activo, esperando 999 ms
+  448.51 [C] [IRETH] Backoff 200 ms (CW=2)
+  448.91 [C] [IRETH] TX: dst=0x1 seq=10 len=2 intento=1
+  449.03 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  449.03 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  449.67 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  449.67 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=10 len=2
+  449.78 [A] [IRETH] Enviando ACK seq=10 a dst=0x3
+  450.00 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  450.06 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  450.47 [C] [IRETH] ACK recibido. TX exitoso
+  450.47 [C] [OBS] TX t=462907 dur=839 src=3 dst=1 tipo=DATA seq=10 len=2 more=0 copia=0 nota=nueva
+  450.47 [C] [OBS] RX t=463985 dur=573 src=1 dst=3 tipo=ACK seq=10 len=0 more=0 copia=0 nota=ack lat_ms=812
+  450.47 [C] [APP] TX → dst=0x1 contador=6
+  450.53 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+  450.53 [A] [APP] RX ← src=0x3 seq=10 len=2 HEX: 03 05 
+  450.53 [A]    [Dato simple] Contador: 5
+  450.57 [C] [IRETH] NAV activo, esperando 1000 ms
+  451.56 [C] [IRETH] Backoff 200 ms (CW=2)
+  451.96 [C] [IRETH] TX: dst=0x1 seq=11 len=2 intento=1
+  452.04 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  452.04 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  452.79 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  452.79 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=11 len=2
+  452.89 [A] [IRETH] Enviando ACK seq=11 a dst=0x3
+  453.01 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  453.10 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  453.52 [C] [IRETH] ACK recibido. TX exitoso
+  453.52 [C] [OBS] TX t=465958 dur=839 src=3 dst=1 tipo=DATA seq=11 len=2 more=0 copia=0 nota=nueva
+  453.52 [C] [OBS] RX t=467036 dur=572 src=1 dst=3 tipo=ACK seq=11 len=0 more=0 copia=0 nota=ack lat_ms=811
+  453.52 [C] [APP] TX → dst=0x1 contador=7
+  453.54 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+  453.54 [A] [APP] RX ← src=0x3 seq=11 len=2 HEX: 03 06 
+  453.54 [A]    [Dato simple] Contador: 6
+  453.64 [C] [IRETH] NAV activo, esperando 1000 ms
+  454.61 [C] [IRETH] Backoff 0 ms (CW=2)
+  454.81 [C] [IRETH] TX: dst=0x1 seq=12 len=2 intento=1
+  454.94 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  454.94 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  455.57 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  455.57 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=12 len=2
+  455.78 [A] [IRETH] Enviando ACK seq=12 a dst=0x3
+  455.89 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  455.95 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  456.37 [C] [IRETH] ACK recibido. TX exitoso
+  456.37 [C] [OBS] TX t=468809 dur=839 src=3 dst=1 tipo=DATA seq=12 len=2 more=0 copia=0 nota=nueva
+  456.37 [C] [OBS] RX t=469887 dur=572 src=1 dst=3 tipo=ACK seq=12 len=0 more=0 copia=0 nota=ack lat_ms=811
+  456.37 [C] [APP] TX → dst=0x1 contador=8
+  456.42 [A] [APP] RX ← src=0x3 seq=12 len=2 HEX: 03 07 
+  456.42 [A]    [Dato simple] Contador: 7
+  456.42 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+  456.48 [C] [IRETH] NAV activo, esperando 1000 ms
+  457.46 [C] [IRETH] Backoff 200 ms (CW=2)
+  457.86 [C] [IRETH] TX: dst=0x1 seq=13 len=2 intento=1
+  458.03 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  458.03 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  458.66 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=13 len=2
+  458.66 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  458.77 [A] [IRETH] Enviando ACK seq=13 a dst=0x3
+  458.99 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  459.01 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  459.42 [C] [IRETH] ACK recibido. TX exitoso
+  459.42 [C] [OBS] TX t=471860 dur=839 src=3 dst=1 tipo=DATA seq=13 len=2 more=0 copia=0 nota=nueva
+  459.42 [C] [OBS] RX t=472938 dur=573 src=1 dst=3 tipo=ACK seq=13 len=0 more=0 copia=0 nota=ack lat_ms=812
+  459.42 [C] [APP] TX → dst=0x1 contador=9
+  459.52 [A] [APP] RX ← src=0x3 seq=13 len=2 HEX: 03 08 
+  459.52 [A]    [Dato simple] Contador: 8
+  459.52 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+  459.54 [C] [IRETH] NAV activo, esperando 1000 ms
+  460.52 [C] [IRETH] Backoff 0 ms (CW=2)
+  460.71 [C] [IRETH] TX: dst=0x1 seq=14 len=2 intento=1
+  460.79 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  460.80 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  461.54 [A] [IRETH] Frame recibido: src=0x3 dst=0x1 type=0 seq=14 len=2
+  461.54 [B] [IRETH] Frame para otro nodo (dst=0x1), ignorando
+  461.65 [A] [IRETH] Enviando ACK seq=14 a dst=0x3
+  461.76 [B] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  461.85 [C] [DEBUG TX] Preamble detectado mientras esperaba ACK
+  462.28 [C] [IRETH] ACK recibido. TX exitoso
+  462.28 [C] [OBS] TX t=474711 dur=839 src=3 dst=1 tipo=DATA seq=14 len=2 more=0 copia=0 nota=nueva
+  462.28 [C] [OBS] RX t=475789 dur=572 src=1 dst=3 tipo=ACK seq=14 len=0 more=0 copia=0 nota=ack lat_ms=811
+  462.29 [A] [APP] RX ← src=0x3 seq=14 len=2 HEX: 03 09 
+  462.29 [A]    [Dato simple] Contador: 9
+  462.29 [B] [IRETH] Frame para otro nodo (dst=0x3), ignorando
+  462.30 [C] [TEST] fin dst=0x1 enviados=10 ok=10 ms=31968 goodput_Bps=0.31
+  462.30 [C] [STATS] addr=0x3 txFrames=11 txRetries=1 txOk=10 txFail=0 deferrals=9 rxData=0 rxDup=0 rxErrors=0 rxOthers=0
+  462.30 [C] [APPSTATS] msgsOk=0 msgsDropped=0 dataRx=0
+  462.32 [C] [CHAN] t=476363 ventana_ms=59130 ocupado_pct=36.4 propio_pct=15.6 rx=20 tx=11 errores=0 sueltos=0 perdidos=0
+  462.32 [C] [CHAN-ERR] hdr_timeout=0 len_timeout=0 len_invalido=0 payload_timeout=0 cs_timeout=0 end_invalido=0 checksum=0
+  462.32 [C] [LINK] 1>2 data=5 retx=0 copias=0 ack=5 ack_perdido=0 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=804
+  462.43 [C] [LINK] 3>1 data=10 retx=1 copias=0 ack=10 ack_perdido=0 sin_ack=0 pendiente=0 bytes=20 lat_ack_ms=811
+  478.98 [A] >>> P 2 3
+  478.98 [A] >>> X
+  479.05 [A] [TEST] armada dst=0x2 n=3 (esperando GO)
+  479.05 [A] [TEST] corrida armada cancelada
+  480.60 [A] >>> X
+  480.65 [A] [APP] No hay corrida armada
+  482.22 [B] >>> G 3
+  482.25 [B] [GO] Emitiendo GO, inicio en 3 s
+  482.46 [B] [IRETH] TX: dst=0xF seq=0 len=2 copia=1/3
+  482.68 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  482.71 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  483.29 [C] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=0 len=2
+  483.29 [C] [APP] RX ← src=0x2 seq=0 len=2 HEX: 52 03 
+  483.29 [C] [GO] origen=0x2 copia=0 ref_ms=497376 inicio_en_ms=2999 corrida=ninguna
+  483.30 [A] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=0 len=2
+  483.30 [A] [APP] RX ← src=0x2 seq=0 len=2 HEX: 52 03 
+  483.30 [A] [GO] origen=0x2 copia=0 ref_ms=482393 inicio_en_ms=2992 corrida=ninguna
+  483.39 [C] [OBS] RX t=496634 dur=742 src=2 dst=F tipo=DATA seq=0 len=2 more=0 copia=0 nota=nueva
+  483.52 [B] [IRETH] TX: dst=0xF seq=0 len=2 copia=2/3
+  483.72 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  483.77 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  484.35 [A] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=0 len=2
+  484.35 [A] [IRETH] Copia de broadcast repetida descartada (src=0x2 seq=0)
+  484.46 [C] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=0 len=2
+  484.46 [C] [IRETH] Copia de broadcast repetida descartada (src=0x2 seq=0)
+  484.46 [C] [OBS] RX t=497696 dur=742 src=2 dst=F tipo=DATA seq=0 len=2 more=0 copia=1 nota=copia_bcast
+  484.57 [B] [IRETH] TX: dst=0xF seq=0 len=2 copia=3/3
+  484.78 [A] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  484.83 [C] [DEBUG RX] proto=7 raw=0xAA5555AA addr=0xAA cmd=0x55
+  485.46 [A] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=0 len=2
+  485.46 [A] [IRETH] Copia de broadcast repetida descartada (src=0x2 seq=0)
+  485.46 [B] [IRETH] Broadcast enviado (3/3 copias)
+  485.46 [B] [GO] origen=0x2 copia=0 ref_ms=481639 inicio_en_ms=854 corrida=ninguna
+  485.52 [C] [IRETH] Frame recibido: src=0x2 dst=0xF type=0 seq=0 len=2
+  485.52 [C] [IRETH] Copia de broadcast repetida descartada (src=0x2 seq=0)
+  485.52 [C] [OBS] RX t=498758 dur=742 src=2 dst=F tipo=DATA seq=0 len=2 more=0 copia=2 nota=copia_bcast
+  492.28 [C] [CHAN] t=506363 ventana_ms=89130 ocupado_pct=26.6 propio_pct=10.4 rx=23 tx=11 errores=0 sueltos=0 perdidos=0
+  492.28 [C] [CHAN-ERR] hdr_timeout=0 len_timeout=0 len_invalido=0 payload_timeout=0 cs_timeout=0 end_invalido=0 checksum=0
+  492.30 [C] [LINK] 1>2 data=5 retx=0 copias=0 ack=5 ack_perdido=0 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=804
+  492.30 [C] [LINK] 3>1 data=10 retx=1 copias=0 ack=10 ack_perdido=0 sin_ack=0 pendiente=0 bytes=20 lat_ack_ms=811
+  492.41 [C] [LINK] 2>F data=1 retx=0 copias=2 ack=0 ack_perdido=0 sin_ack=0 pendiente=0 bytes=2 lat_ack_ms=0
+  517.09 [-] <<monitor detenido>>

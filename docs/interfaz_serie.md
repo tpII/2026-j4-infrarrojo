@@ -165,14 +165,18 @@ entera) y mientras transmite está sorda (sus propias tramas salen como `[OBS] T
 ### `[OBS]` — un evento por línea
 
 ```
-[OBS] RX t=120345 dur=855 src=1 dst=2 tipo=DATA seq=5 len=2 more=0 copia=0 nota=nueva
-[OBS] RX t=121468 dur=519 src=2 dst=1 tipo=ACK seq=5 len=0 more=0 copia=0 nota=ack lat_ms=640
-[OBS] RX t=125020 dur=855 src=1 dst=2 tipo=DATA seq=6 len=2 more=0 copia=0 nota=nueva
-[OBS] RX t=129410 dur=855 src=1 dst=2 tipo=DATA seq=6 len=2 more=0 copia=0 nota=retx
-[OBS] TX t=130100 dur=857 src=3 dst=F tipo=DATA seq=9 len=2 more=0 copia=0 nota=nueva
+[OBS] RX t=120345 dur=740 src=1 dst=2 tipo=DATA seq=5 len=2 more=0 copia=0 nota=nueva
+[OBS] RX t=121317 dur=573 src=2 dst=1 tipo=ACK seq=5 len=0 more=0 copia=0 nota=ack lat_ms=804
+[OBS] RX t=125020 dur=740 src=1 dst=2 tipo=DATA seq=6 len=2 more=0 copia=0 nota=nueva
+[OBS] RX t=129410 dur=740 src=1 dst=2 tipo=DATA seq=6 len=2 more=0 copia=0 nota=retx
+[OBS] TX t=130100 dur=740 src=3 dst=F tipo=DATA seq=9 len=2 more=0 copia=0 nota=nueva
 [OBS] ERR t=131200 dur=420 motivo=checksum paquetes=5 src=1 dst=2 tipo=DATA seq=7 len=4
 [OBS] ERR t=133000 dur=468 motivo=hdr_timeout paquetes=0
-[OBS] SUELTO t=134500 proto=8 addr=0x21 cmd=0x00
+[OBS] SUELTO t=134500 proto=19 addr=0x07 cmd=0x0C
+[OBS] SUELTO t=135031 proto=0 addr=0x00 cmd=0x00
+[OBS] SUELTO t=135199 proto=0 addr=0x00 cmd=0x00
+[OBS] SUELTO t=135368 proto=2 addr=0x00 cmd=0x00
+[OBS] ERR t=135031 dur=405 motivo=sin_preambulo paquetes=3
 [OBS] PERDIDOS n=3
 ```
 
@@ -198,15 +202,30 @@ entera) y mientras transmite está sorda (sus propias tramas salen como `[OBS] T
 | `ack_repetido` | Otro ACK del mismo DATA (el receptor reconfirmó una retransmisión) |
 | `ack_sin_data` | ACK de un DATA que C no escuchó |
 
-**`ERR` — trama rota** (empezó con un preámbulo y no se completó): indica **colisión**
-o ruido. `motivo` = `hdr_timeout`, `len_timeout`, `len_invalido`, `payload_timeout`,
-`cs_timeout`, `end_invalido` o `checksum`. `paquetes` = cuántos paquetes NEC llegaron
-después del preámbulo; los campos `src`, `dst`, `tipo`, `seq` aparecen solo si
-`paquetes ≥ 1`, y `len` si `paquetes ≥ 2`.
+`retx` solo cuenta las retransmisiones de un DATA que C **decodificó**. Si dos nodos
+transmiten a la vez, C no entiende ninguno de los dos intentos (salen como
+`ERR motivo=sin_preambulo`), y el intento siguiente le parece `nueva`.
+
+**`ERR` — trama rota:** indica **colisión** o ruido. Dos casos:
+
+- **Empezó con un preámbulo y no se completó.** `motivo` = `hdr_timeout`,
+  `len_timeout`, `len_invalido`, `payload_timeout`, `cs_timeout`, `end_invalido` o
+  `checksum`. `paquetes` = cuántos paquetes NEC llegaron después del preámbulo; los
+  campos `src`, `dst`, `tipo`, `seq` aparecen solo si `paquetes ≥ 1`, y `len` si
+  `paquetes ≥ 2`.
+- **`motivo=sin_preambulo`:** una ráfaga de 2 o más señales sueltas seguidas (menos de
+  400 ms entre una y otra) distintas entre sí o indescifrables (`proto=0`). Es lo que
+  deja una colisión de dos nodos que arrancan juntos, o una trama cuyo preámbulo C no
+  escuchó. Las señales de la ráfaga salen antes como `SUELTO` (una por paquete) y el
+  `ERR` llega ~400 ms después de la última, con `t` y `dur` de toda la ráfaga y
+  `paquetes` = cuántas señales tuvo. En los contadores, la ráfaga cuenta como un error y
+  sus señales dejan de contar como sueltas.
 
 **`SUELTO` — señal IR que no es inicio de trama:** un control remoto, ruido de una
-lámpara, o restos de una trama cuyo preámbulo se perdió. `proto` es el número de
-protocolo de IRremote (7 = NEC, 8 = ONKYO, 0 = desconocido).
+lámpara, o un paquete de una ráfaga (ver `sin_preambulo`). Un control remoto con la tecla
+apretada repite siempre la misma señal: sigue contando como suelta. `proto` es el número
+de protocolo de IRremote 4.7.1 (0 = desconocido, 2 = pulse distance, 7 = NEC,
+9 = ONKYO, 19 = Samsung).
 
 **`PERDIDOS`:** eventos que no entraron en la cola de C (32 eventos) porque llegaron
 demasiados juntos. No debería pasar en uso normal.
@@ -217,8 +236,8 @@ Se imprime con `O`, y solo cada 30 s si hubo actividad. Acumula desde el último
 
 ```
 [CHAN] t=180000 ventana_ms=60000 ocupado_pct=34.2 propio_pct=4.3 rx=40 tx=3 errores=2 sueltos=1 perdidos=0
-[CHAN-ERR] hdr_timeout=1 len_timeout=0 len_invalido=0 payload_timeout=0 cs_timeout=0 end_invalido=0 checksum=1
-[LINK] 1>2 data=10 retx=3 copias=0 ack=10 ack_perdido=1 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=640
+[CHAN-ERR] hdr_timeout=1 len_timeout=0 len_invalido=0 payload_timeout=0 cs_timeout=0 end_invalido=0 checksum=1 sin_preambulo=0
+[LINK] 1>2 data=10 retx=3 copias=0 ack=10 ack_perdido=1 sin_ack=0 pendiente=0 bytes=10 lat_ack_ms=804
 [LINK] 2>1 data=0 retx=0 copias=0 ack=0 ack_perdido=0 sin_ack=0 pendiente=0 bytes=0 lat_ack_ms=0
 [LINK] 3>F data=1 retx=0 copias=2 ack=0 ack_perdido=0 sin_ack=0 pendiente=0 bytes=2 lat_ack_ms=0
 ```
@@ -228,7 +247,7 @@ Se imprime con `O`, y solo cada 30 s si hubo actividad. Acumula desde el último
 | `ocupado_pct` | % del tiempo con el canal ocupado (tramas, tramas rotas y señales sueltas) |
 | `propio_pct` | Parte de lo anterior en que transmitía C (estaba sorda) |
 | `rx`, `tx` | Tramas válidas escuchadas / emitidas por C |
-| `errores`, `sueltos` | Tramas rotas / señales sueltas (desglose de errores en `[CHAN-ERR]`) |
+| `errores`, `sueltos` | Tramas rotas / señales sueltas (desglose de errores en `[CHAN-ERR]`, con `sin_preambulo` al final) |
 | `[LINK] s>d` | Un enlace origen→destino (`F` = broadcast) |
 | `data`, `bytes` | DATA nuevos y sus bytes de payload |
 | `retx`, `ack_perdido` | Retransmisiones; de ellas, cuántas fueron por un ACK que C vio pero no llegó |

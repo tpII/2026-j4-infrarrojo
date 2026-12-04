@@ -85,8 +85,8 @@ C escucha todo lo que llega a su receptor, sea o no para ella, y lo publica por 
 - **retransmisiones** (mismo origen, destino y SEQ otra vez), distinguiendo si C había
   visto el ACK (entonces el ACK no llegó al emisor);
 - ACK asociados a su DATA, con la latencia DATA → ACK; ACK huérfanos;
-- **tramas rotas** (preámbulo sin trama completa) con el motivo: indican colisiones o
-  ruido;
+- **tramas rotas** (preámbulo sin trama completa, o ráfaga de paquetes sin preámbulo)
+  con el motivo: indican colisiones o ruido;
 - **señales sueltas** que no son inicio de trama: controles remotos, lámparas, restos;
 - sus propias tramas (mientras transmite está sorda);
 - un resumen periódico: ocupación del canal, errores por motivo y contadores por enlace.

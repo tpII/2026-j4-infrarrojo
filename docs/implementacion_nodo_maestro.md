@@ -69,7 +69,7 @@ Commits `ee5baf3` y `b50bc01`. Verificado en hardware el 2026-11-04: página en 
 celular, `T 1 10` igual con y sin WiFi, E12 preliminar sin efecto sobre la recepción de
 C ([bitácora 2.13](bitacora.md#213-brownout-de-la-esp32-al-encender-el-wifi)).
 
-### Paso 2 — Observador del canal (librería + C) — implementado, falta hardware
+### Paso 2 — Observador del canal (librería + C) — verificado en hardware (2026-12-04), salvo un ítem
 
 **Qué:** C informa todo lo que escucha (ver [nodo_maestro.md, sección 5](nodo_maestro.md#5-monitor-del-canal-nodo-c)).
 
@@ -77,18 +77,22 @@ C ([bitácora 2.13](bitacora.md#213-brownout-de-la-esp32-al-encender-el-wifi)).
 - `node_C.ino`: cola de eventos, análisis por enlace, líneas `[OBS]`/`[CHAN]`/`[LINK]`,
   comandos `O`, `O 0`, `O 1`.
 
-**Verificación:**
-- [ ] `T 2 5` desde A con C sin transmitir: C muestra 5 `[OBS] RX … src=1 dst=2 tipo=DATA`
+**Verificación** (resultados en [bitácora, sección 6](bitacora.md#6-validación-en-hardware-del-monitor-del-canal-y-el-go-2026-12-04)):
+- [x] `T 2 5` desde A con C sin transmitir: C muestra 5 `[OBS] RX … src=1 dst=2 tipo=DATA`
       con `nota=nueva` y sus 5 ACK con `nota=ack lat_ms=…`; `O` da `[LINK] 1>2 data=5
       ack=5`.
-- [ ] Los `retx` de `[LINK] 1>2` en C coinciden con `txRetries` de A.
-- [ ] Contención (B → A y C → A, o A y B → C con GO): aparecen `[OBS] ERR` o `retx`.
-- [ ] Un control remoto de TV apuntado a C produce `[OBS] SUELTO`.
+- [x] Sin contención, los `retx` de `[LINK] 1>2` en C coinciden con `txRetries` de A. Con
+      contención, C no puede atribuir a un enlace los intentos que chocaron: la cuenta es
+      Σ `txRetries` de los emisores ≈ Σ `retx` + 2 × `sin_preambulo` (con dos emisores).
+- [x] Contención (A ↔ B con GO): aparecen `[OBS] ERR` (`motivo=sin_preambulo`) o `retx`.
+- [x] Un control remoto de TV apuntado a C produce `[OBS] SUELTO` (también con la tecla
+      apretada: no se confunde con una trama rota).
 - [ ] `T 1 10` desde C da el mismo resultado que en el paso 1 (el observador no afecta
-      el IR).
-- [ ] Ninguna línea `[OBS] PERDIDOS` en uso normal.
+      el IR). 2026-12-04: 10/10 con 1 reintento por un paquete que perdió A; repetir
+      con más mensajes para descartar que sea casualidad.
+- [x] Ninguna línea `[OBS] PERDIDOS` en uso normal.
 
-### Paso 3 — Arranque coordinado (GO) — implementado, falta hardware
+### Paso 3 — Arranque coordinado (GO) — verificado en hardware (2026-12-04), faltan dos ítems
 
 **Qué:** `P <d> <n>` arma una prueba, `G [s]` emite el GO y todas las pruebas armadas
 arrancan juntas (ver [nodo_maestro.md, sección 6](nodo_maestro.md#6-arranque-coordinado-go)).
@@ -98,19 +102,21 @@ arrancan juntas (ver [nodo_maestro.md, sección 6](nodo_maestro.md#6-arranque-co
 - Los tres sketches: `APP_GO = 0x52`, comandos `P`, `G` y `X` fuera de una prueba.
 
 **Verificación:**
-- [ ] **Calibrar `IRETH_BCAST_EXTRA_MS`:** en el log multipuerto, medir la separación
+- [x] **Calibrar `IRETH_BCAST_EXTRA_MS`:** en el log multipuerto, medir la separación
       entre las líneas `TX: dst=0xF … copia=1/3` y `copia=2/3` del emisor de un GO
       (`len=2`) y restarle `IRETH_BCAST_PERIOD_MS(2)` con el valor actual (1060 ms). Repetir con
-      un Uno y con C como emisores.
+      un Uno y con C como emisores. 2026-12-04, con los `t` de las `[OBS]` de C: 1062 ms
+      (B) y 1059 ms (C). Queda en 0.
 - [ ] Repetir la prueba de contención de la bitácora (B → A y C → A, 5 strings): `P 1 5`
       en B y en C, `G 3` en A. Resultado: 10/10 entregados, como en la prueba manual.
-- [ ] En el log multipuerto, los `[TEST] inicio` de los dos emisores con menos de 50 ms
-      de diferencia, y `t_go_ms` ≈ 3000 en los dos.
+- [x] En el log multipuerto, los `[TEST] inicio` de los dos emisores con menos de 50 ms
+      de diferencia, y `t_go_ms` ≈ 3000 en los dos. 2026-12-04: 20 ms y `t_go_ms=3000`.
 - [ ] Un nodo que recibe la copia 1 o 2 (tapar su receptor durante la primera copia)
       arranca igual que los demás.
-- [ ] `X` desarma una prueba armada; un GO sin pruebas armadas solo imprime `[GO] …
+- [x] `X` desarma una prueba armada; un GO sin pruebas armadas solo imprime `[GO] …
       corrida=ninguna`.
-- [ ] Anotar uso de flash y RAM de A y B.
+- [x] Anotar uso de flash y RAM de A y B: 26 172 / 26 178 B (81 %), 1109 B de RAM libre
+      ([registro_flasheo.md](registro_flasheo.md)).
 
 ### Paso 4 — Frontend de control (a cargo de otro integrante)
 

@@ -192,6 +192,43 @@ en el binario la fecha y hora de compilación. A y B no se tocaron.
 `feature/nodo-maestro` hay que flashear los tres nodos con la versión de esa rama
 (el GO cambia la librería, así que A y B también).
 
+## 2026-12-04 — Monitor del canal y GO (pasos 2 y 3)
+
+Commit `0cb6572` de `feature/nodo-maestro`, los tres nodos. Mismo toolchain que el
+2026-11-03 (con WebSockets 2.7.2 para C). Puertos identificados por número de serie USB
+y banner.
+
+| Nodo | Puerto | Tamaño | sha256 del binario |
+|------|--------|--------|--------------------|
+| A | COM10 | 26172 B (81 %), RAM libre 1109 B | `b49b5e4d52caf4836a2f215dec8d76a7ef348690338fe5c5dd4629582cd6939c` (`.hex`) |
+| B | COM5  | 26178 B (81 %), RAM libre 1109 B | `b94d8841739e9c002d0f299bcdd885ab891ccc7e45f8ed180678ceb89f9bf6c3` (`.hex`) |
+| C | COM13 | 990886 B (75 %), RAM estática 84960 B | `2612d587552157572f2d51b6ec3abf8a2808e3bfb7537657671bc54fd4a2c54d` (`.bin`) |
+
+- A y B: `arduino-cli upload --verify`; avrdude informó `bytes of flash verified`.
+- C: `esptool` 5.3.1 a 115200 baud, `--before default-reset` con IO0–GND puesto, los
+  cuatro segmentos (`0x1000`, `0x8000`, `0xE000`, `0x10000`), porque la placa tenía el
+  firmware de `main`. `Hash of data verified` en todos. Se retiró el cable, se reseteó
+  por RTS y se verificó el arranque (`boot:0x13`, banner, AP listo) antes de abrir el
+  monitor.
+- Resultados de las pruebas: [bitácora, sección 6](bitacora.md#6-validación-en-hardware-del-monitor-del-canal-y-el-go-2026-12-04).
+
+### Arreglos del observador (mismo día, sin commitear)
+
+Solo C: agrupación de ráfagas (`sin_preambulo`), inicio de `[OBS] TX` después de la pausa
+inicial y `webLog()` sin cortar líneas (ver [bitácora 2.14](bitacora.md#214-el-observador-no-reconoce-las-colisiones-sincronizadas)).
+El cambio de la librería está dentro de `#ifdef IRETH_OBSERVER`: recompilados, los `.hex`
+de A y B dieron el **mismo hash** de arriba y no se reflashearon.
+
+| Nodo | Puerto | Tamaño | sha256 del `.bin` |
+|------|--------|--------|-------------------|
+| C | COM13 | 991502 B (75 %), RAM estática 84984 B | `dcca6203b1cd3cbbc5e3e715f8e39eabd372313b1fee01e8573380180b7f7b91` |
+
+Solo la aplicación (`0x10000`), 115200 baud, IO0–GND, `Hash of data verified` (58 s).
+Arranque verificado por RTS antes del monitor.
+
+**Estado actual de las placas:** A y B con el firmware de `0cb6572`; C con `0cb6572` más
+los arreglos del observador (working tree sin commitear).
+
 ### Herramientas auxiliares
 
 - En `C:\Users\estan\irb-tools`, fuera de `%TEMP%`: venv con pyserial, copia de

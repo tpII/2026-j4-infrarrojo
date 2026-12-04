@@ -20,9 +20,11 @@
    - [2.11 Timeout por Paquete y ACK sin Protección (NAV)](#211-timeout-por-paquete-y-ack-sin-protección-nav)
    - [2.12 Fragmentos Interrumpidos e Inanición (More Fragments y Cesión del Canal)](#212-fragmentos-interrumpidos-e-inanición-more-fragments-y-cesión-del-canal)
    - [2.13 Brownout de la ESP32 al Encender el WiFi](#213-brownout-de-la-esp32-al-encender-el-wifi)
+   - [2.14 El Observador no Reconoce las Colisiones Sincronizadas](#214-el-observador-no-reconoce-las-colisiones-sincronizadas)
 3. [Features y Comportamientos Validados en los Logs](#3-features-y-comportamientos-validados-en-los-logs)
 4. [Análisis Forense de los Logs Reales Obtenidos](#4-análisis-forense-de-los-logs-reales-obtenidos)
 5. [Validación en Hardware (2026-10-25)](#5-validación-en-hardware-2026-10-25)
+6. [Validación en Hardware del Monitor del Canal y el GO (2026-12-04)](#6-validación-en-hardware-del-monitor-del-canal-y-el-go-2026-12-04)
 
 ---
 
@@ -269,6 +271,28 @@ Con la placa arrancada sin WiFi, el firmware nuevo dio en el triángulo C → A 
 
 ---
 
+### 2.14 El Observador no Reconoce las Colisiones Sincronizadas
+
+#### El Problema
+En la primera corrida con GO (2026-12-04: `P 2 5` en A, `P 1 5` en B, `G 3` desde C), A y B arrancaron a la vez y sus dos primeros intentos colisionaron (`txRetries=2` en cada uno). C no mostró ninguna `[OBS] ERR` ni ninguna `nota=retx`: cada colisión apareció como 5 líneas `[OBS] SUELTO proto=0 addr=0x00 cmd=0x00` separadas ~168 ms, y al final `[LINK] 1>2` y `[LINK] 2>1` dieron `retx=0`, aunque los emisores informaban 2 reintentos cada uno. Esto no cumple dos criterios del paso 2 ([implementacion_nodo_maestro.md](implementacion_nodo_maestro.md)): "en contención aparecen `[OBS] ERR` o `retx`" y "los `retx` de `[LINK]` coinciden con `txRetries`".
+
+#### Causa Raíz
+- Con el GO, los dos emisores terminan el DIFS en el mismo milisegundo, los dos ven el canal libre y transmiten juntos. Los preámbulos se superponen y IRremote no decodifica ninguno como NEC `0xAA55` (da protocolo 0 o 2). Sin preámbulo, la librería nunca entra en la recepción de trama, así que no hay `ERR` posible: cada paquete NEC deformado que sigue llega como señal suelta. Las 5 líneas cada ~168 ms (paquete de 68 ms + gap de 100 ms) son el tren de paquetes de una trama de `len=2`.
+- Como C nunca decodificó esos intentos, el tercero (el primero que escuchó bien) le parece un DATA nuevo. El observador solo puede contar como `retx` las retransmisiones de un DATA que **sí** escuchó.
+- No es un problema del GO ni del CSMA/CA: la colisión del primer intento es lo esperable cuando dos nodos arrancan en el mismo instante, y el backoff tras el fallo la resolvió (las dos pruebas dieron 5/5).
+
+#### Solución
+- **En `node_C.ino`** (sin tocar la librería ni los tiempos): las señales sueltas separadas por menos de `IRETH_PKT_TIMEOUT_MS` (400 ms) forman una ráfaga. Si tiene 2 o más señales y no son todas iguales, o son indescifrables (`proto=0`), se informa como trama rota: `[OBS] ERR … motivo=sin_preambulo paquetes=N`, cuenta en `errores` y en la clave nueva `sin_preambulo` de `[CHAN-ERR]`, y sus señales dejan de contar como sueltas. Las `SUELTO` se siguen imprimiendo una por paquete; el `ERR` llega ~400 ms después de la última. Un control remoto con la tecla apretada repite siempre la misma señal y sigue saliendo como `SUELTO`.
+- **En la documentación:** [interfaz_serie.md](interfaz_serie.md#4-observador-del-canal-solo-c) aclara que `retx` cuenta solo las retransmisiones de tramas que C decodificó. El criterio del plan pasó a ser: con contención entre dos emisores, Σ `txRetries` ≈ Σ `retx` + 2 × `sin_preambulo`.
+
+#### Validación (2026-12-04, misma corrida repetida)
+- Las tres colisiones salieron como `[OBS] ERR motivo=sin_preambulo paquetes=5`, con `dur=741`/`742` (lo mismo que una trama de `len=2`). Una de ellas traía una señal decodificada por error como LG (`proto=6`) y se agrupó igual.
+- `O`: `errores=3 sueltos=0`, `sin_preambulo=3`. A y B: `txRetries=3` cada uno = 6 = 2 × 3. Las dos pruebas dieron 5/5.
+- Control remoto Samsung (`proto=19`) apuntado a C: una tecla corta dio 1 `SUELTO` y una tecla apretada ~3 s dio 32 `SUELTO` iguales cada 108 ms. Ningún `ERR`, `sin_preambulo` siguió en 3, ningún `PERDIDOS`.
+- Log: [`pruebas/2026-12-04/sesion_arreglos_observador.log`](../pruebas/2026-12-04/sesion_arreglos_observador.log).
+
+---
+
 ## 3. Features y Comportamientos Validados en los Logs
 
 A través de las pruebas en consola serie, se validaron formalmente las siguientes propiedades del stack:
@@ -361,3 +385,40 @@ Tres nodos (A = Uno 0x1, B = Uno 0x2, C = ESP32 0x3) en triángulo, a distancia 
 - En contención, los turnos se alternaron estrictamente (B, C, B, C…) gracias a la cesión del canal.
 - El goodput del contador (1 byte por trama) muestra que el costo fijo domina: cada trama dura más de 1 s aunque lleve un solo byte útil.
 - `deferrals` también cuenta las esperas por cesión propia del canal (1 por mensaje), por eso no es cero aunque no haya contención.
+
+---
+
+## 6. Validación en Hardware del Monitor del Canal y el GO (2026-12-04)
+
+Pasos 2 y 3 de [implementacion_nodo_maestro.md](implementacion_nodo_maestro.md), con el firmware del commit `0cb6572` (rama `feature/nodo-maestro`) en los tres nodos. Mismo triángulo a distancia corta que en la sección 5. A = COM10, B = COM5, C = COM13 (identificados por número de serie USB y banner). Log completo: [`pruebas/2026-12-04/sesion_monitor_y_go.log`](../pruebas/2026-12-04/sesion_monitor_y_go.log) (tiempos de la PC en segundos) y [`arranque_C.log`](../pruebas/2026-12-04/arranque_C.log).
+
+### Flasheo y arranque
+
+- A: 26 172 B (81 %), RAM libre 1109 B; B: 26 178 B (81 %), RAM libre 1109 B. avrdude verificó la flash. C: 990 886 B (75 %), RAM estática 84 960 B, escrita a 115200 baud con IO0–GND y verificada (`Hash of data verified`) en los cuatro segmentos. Detalle en [registro_flasheo.md](registro_flasheo.md).
+- Los tres arrancan con su banner y sin errores. C: `boot:0x13 SPI_FAST_FLASH_BOOT` (no quedó en modo descarga), tarea IR en core 1, sin brownout, `[WEB] AP "IREthernet-C" listo en http://192.168.4.1`.
+- Página `http://192.168.4.1` abierta en un celular conectado al AP (`192.168.4.2`): las líneas llegan en vivo sin recargar. Quedó conectado toda la sesión, sin líneas perdidas.
+
+### Resultados
+
+| Verificación | Esperado | Resultado | |
+|---|---|---|---|
+| `P 2 5` en A, `P 1 5` en B, `G 3` en C | A y B con `[GO] … corrida=armada` y `[TEST] inicio … t_go_ms≈3000` | Los dos recibieron la copia 0; `t_go_ms=3000` en A y en B; `[TEST] inicio` a 20 ms de diferencia (reloj de la PC) | ✅ |
+| Entregas de esa corrida | Todo entregado | A → B 5/5 (7 tramas, 2 reintentos, 24,7 s); B → A 5/5 (7 tramas, 2 reintentos, 26,8 s) | ✅ |
+| C coherente con A y B | `[LINK] 1>2` y `2>1` con `data=5 ack=5`; `retx` = `txRetries` | `data=5 ack=5 lat_ack_ms≈803` en los dos enlaces y `3>F` con el GO, pero `retx=0` contra 2 + 2 reintentos: las colisiones salieron como 10 `SUELTO`. **Arreglado:** ahora salen como `ERR motivo=sin_preambulo` y la cuenta cierra (ver [2.14](#214-el-observador-no-reconoce-las-colisiones-sincronizadas)) | ❌ → ✅ |
+| `T 2 5` desde A, C sin transmitir | 5 DATA `nota=nueva` + 5 ACK `nota=ack`; `[LINK] 1>2 data=5 ack=5` | Exacto; `retx=0` = `txRetries=0` de A; `ocupado_pct=35.1` cierra con las duraciones | ✅ |
+| `T 1 10` desde C con la página abierta | Como en el paso 1: 10/10, 0 reintentos, 28 905 ms | 10/10, 1 reintento, 31 968 ms. A perdió un paquete de payload (`Timeout en payload pkt`); B decodificó la misma trama, así que no es un problema de cómo emite C. El observador marcó la retransmisión como `retx` | ✅ con observación |
+| `O`, `O 0`, `O 1` en C | Resumen; apaga y prende las `[OBS]` | `O` imprime `[CHAN]`, `[CHAN-ERR]` y un `[LINK]` por enlace. Con `O 0`, un GO de A no imprimió ninguna `[OBS]` pero se contó (`rx` 20 → 23, `[LINK] 1>F` nuevo). Con `O 1` vuelven | ✅ |
+| Calibrar `IRETH_BCAST_EXTRA_MS` | Período entre copias ≈ 1060 ms (`len=2`) | Medido con los `t` de C: 1059 ms con C como emisora y 1062 ms con B. **`IRETH_BCAST_EXTRA_MS = 0` queda como está** | ✅ |
+| GO sin pruebas armadas | Solo `[GO] … corrida=ninguna` | En los tres nodos, con GO emitido por A y por B | ✅ |
+| `X` | Desarma; sin nada armado avisa | `[TEST] corrida armada cancelada` / `[APP] No hay corrida armada`; un GO posterior da `corrida=ninguna` | ✅ |
+| `[OBS] PERDIDOS` | Ninguna | Ninguna en toda la sesión (719 líneas) | ✅ |
+
+**Pendientes** (requieren acción física o una corrida más larga): tapar un receptor durante la primera copia del GO, y repetir la contención de la sección 5 con GO (`P 1 5` en B y en C con strings, `G 3` en A).
+
+### Observaciones
+
+- **El GO sincroniza tan bien que garantiza una colisión en el primer intento:** los dos emisores ven el canal libre en el mismo instante y transmiten juntos (no hay backoff antes del primer intento). El backoff tras el fallo la resuelve. Hay que tenerlo en cuenta al interpretar E7: con GO, las primeras tramas de cada nodo siempre chocan.
+- **Contadores del receptor en contención:** el `[APPSTATS]` que A imprime con su `[TEST] fin` dio `dataRx=4`, porque el último mensaje de B llegó 2 s después de que A terminara (se procesó igual). Para la planilla, leer los contadores de recepción con `S` cuando terminaron **todos** los emisores.
+- **`[OBS] TX` arranca 100 ms antes del preámbulo:** en `sendFrame()`, el `startMs` del observador se toma antes de la pausa inicial de `IRETH_INTER_PKT_MS`. Por eso las tramas propias de C dan `dur=839` y las mismas tramas escuchadas `dur≈740`, y `propio_pct` sale sobreestimado. **Arreglado:** `startMs` se toma después de esa pausa (dentro de `#ifdef IRETH_OBSERVER`: los `.hex` de A y B dieron el mismo hash). Ahora las `[OBS] TX` dan `dur=740`, igual que las tramas escuchadas.
+- **Línea `[WEB]` intercalada en el menú:** al arrancar, `[WEB] Encendiendo WiFi...` (core 0) salió en medio de una línea del menú (`B → broadcast[WEB] Encendiendo WiFi...`). Es cosmético, pero un frontend que procese líneas la lee mal. **Arreglado:** `webLog()` espera (hasta 100 ms, la espera es de la tarea web y nunca de la IR) a que la tarea IR termine la línea en curso y escribe la suya en una sola llamada al UART. Al arrancar, la línea sale ahora entera entre dos líneas del menú.
+- La latencia DATA → ACK que mide C es muy estable: 802–805 ms (811 ms cuando el ACK es para C).

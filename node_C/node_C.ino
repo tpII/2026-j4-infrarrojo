@@ -213,11 +213,13 @@ public:
     int  read()      override { return Serial0.read(); }
     int  peek()      override { return Serial0.peek(); }
     void flush()     override { Serial0.flush(); }
+    /** La tarea IR dejó una línea a medio escribir (la tarea web no debe cortarla). */
+    bool midLine() const { return _len != 0; }
 
 private:
-    char     _line[LOG_LINE_MAX];
-    uint16_t _len = 0;
-    uint32_t _ms  = 0;
+    char              _line[LOG_LINE_MAX];
+    volatile uint16_t _len = 0;  ///< lo lee la tarea web (midLine) desde el otro core
+    uint32_t          _ms  = 0;
 
     void addChar(uint8_t c) {
         if (c == '\r') return;
@@ -290,6 +292,24 @@ static struct {
     unsigned long lastSummaryMs;
 } obsChan;
 
+/**
+ * Motivo propio del sketch para obsChan.err[] (la librería usa 1-7): ráfaga de señales
+ * sueltas que en realidad es una trama sin preamble. Pasa cuando dos nodos transmiten a la
+ * vez: los preambles superpuestos no se decodifican y cada paquete NEC deformado que sigue
+ * llega como señal suelta, así que la librería no puede informar una trama rota.
+ */
+#define OBS_ERR_SIN_PREAMBULO  0
+#define OBS_PROTO_UNKNOWN      0   ///< UNKNOWN de IRremote (no se pudo decodificar)
+
+/** Ráfaga de señales sueltas en curso: paquetes seguidos, sin preamble */
+static struct {
+    uint8_t       n;                 ///< señales en la ráfaga (0 = no hay ráfaga)
+    bool          same;              ///< todas iguales a la primera (proto, addr, cmd)
+    uint8_t       proto, addr, cmd;  ///< la primera
+    unsigned long startMs, endMs;
+    uint32_t      sumMs;             ///< suma de sus duraciones (ya contadas como ocupación)
+} obsBurst;
+
 /** Callback de la librería: solo encola, para no demorar la recepción ni los ACK. */
 void obsCallback(const IRObsEvent& ev) {
     if (obsCount >= OBS_QUEUE_LEN) {
@@ -304,7 +324,52 @@ void obsReset() {
     memset(obsLinks, 0, sizeof(obsLinks));
     obsLinkCount = 0;
     memset(&obsChan, 0, sizeof(obsChan));
+    memset(&obsBurst, 0, sizeof(obsBurst));
     obsChan.sinceMs = obsChan.lastSummaryMs = millis();
+}
+
+/**
+ * Cierra la ráfaga de señales sueltas en curso. Si parece una trama sin preamble (2 o más
+ * señales distintas entre sí, o indescifrables), la informa como una trama rota
+ * (motivo=sin_preambulo) y deja de contar sus señales como sueltas. Un control remoto con
+ * la tecla apretada repite siempre la misma señal: sigue contando como suelta.
+ */
+void obsBurstClose() {
+    if (obsBurst.n >= 2 && (!obsBurst.same || obsBurst.proto == OBS_PROTO_UNKNOWN)) {
+        uint32_t span = obsBurst.endMs - obsBurst.startMs;
+        obsChan.stray -= obsBurst.n;
+        obsChan.err[OBS_ERR_SIN_PREAMBULO]++;
+        // Como en una trama, también los gaps entre paquetes ocupan el canal
+        if (span > obsBurst.sumMs) obsChan.busyMs += span - obsBurst.sumMs;
+        if (obsLines) {
+            char line[OBS_LINE_MAX];
+            snprintf(line, sizeof(line), "[OBS] ERR t=%lu dur=%lu motivo=sin_preambulo paquetes=%u",
+                     obsBurst.startMs, (unsigned long)span, obsBurst.n);
+            Serial.println(line);
+        }
+    }
+    obsBurst.n = 0;
+}
+
+/** Agrega una señal suelta a la ráfaga en curso (o empieza otra si pasó demasiado tiempo). */
+void obsBurstAdd(const IRObsEvent& ev, uint32_t dur) {
+    uint8_t proto = ev.info, addr = ev.frame.payload[0], cmd = ev.frame.payload[1];
+    if (obsBurst.n > 0 && (long)(ev.startMs - obsBurst.endMs) > IRETH_PKT_TIMEOUT_MS) {
+        obsBurstClose();
+    }
+    if (obsBurst.n == 0) {
+        obsBurst.same    = true;
+        obsBurst.proto   = proto;
+        obsBurst.addr    = addr;
+        obsBurst.cmd     = cmd;
+        obsBurst.startMs = ev.startMs;
+        obsBurst.sumMs   = 0;
+    } else if (proto != obsBurst.proto || addr != obsBurst.addr || cmd != obsBurst.cmd) {
+        obsBurst.same = false;
+    }
+    if (obsBurst.n < 255) obsBurst.n++;
+    obsBurst.endMs  = ev.endMs;
+    obsBurst.sumMs += dur;
 }
 
 ObsLink* obsLink(uint8_t src, uint8_t dst, bool create) {
@@ -406,6 +471,9 @@ void obsProcess(const IRObsEvent& ev) {
     obsChan.busyMs   += dur;
     obsChan.lastActMs = ev.endMs;
 
+    // Cualquier otro evento termina la ráfaga de señales sueltas (se informa antes, en orden)
+    if (ev.kind != IRETH_OBS_STRAY) obsBurstClose();
+
     if (ev.kind == IRETH_OBS_RX || ev.kind == IRETH_OBS_TX) {
         bool own = (ev.kind == IRETH_OBS_TX);
         if (own) {
@@ -443,6 +511,7 @@ void obsProcess(const IRObsEvent& ev) {
         }
     } else if (ev.kind == IRETH_OBS_STRAY) {
         obsChan.stray++;
+        obsBurstAdd(ev, dur);
         if (!obsLines) return;
         snprintf(line, sizeof(line), "[OBS] SUELTO t=%lu proto=%u addr=0x%02X cmd=0x%02X",
                  ev.startMs, ev.info, f.payload[0], f.payload[1]);
@@ -459,6 +528,10 @@ void obsDrain() {
         obsHead = (obsHead + 1) % OBS_QUEUE_LEN;
         obsCount--;
         obsProcess(ev);
+    }
+    // Ráfaga de señales sueltas terminada: no llegó nada más en el tiempo de un paquete
+    if (obsBurst.n > 0 && (long)(millis() - obsBurst.endMs) > IRETH_PKT_TIMEOUT_MS) {
+        obsBurstClose();
     }
     if (obsLost > 0) {
         obsChan.lost += obsLost;
@@ -484,11 +557,11 @@ void obsSummary() {
     Serial.println(line);
 
     snprintf(line, sizeof(line),
-             "[CHAN-ERR] hdr_timeout=%u len_timeout=%u len_invalido=%u payload_timeout=%u cs_timeout=%u end_invalido=%u checksum=%u",
+             "[CHAN-ERR] hdr_timeout=%u len_timeout=%u len_invalido=%u payload_timeout=%u cs_timeout=%u end_invalido=%u checksum=%u sin_preambulo=%u",
              obsChan.err[IRETH_ERR_HDR_TIMEOUT], obsChan.err[IRETH_ERR_LEN_TIMEOUT],
              obsChan.err[IRETH_ERR_LEN_INVALID], obsChan.err[IRETH_ERR_PAYLOAD_TIMEOUT],
              obsChan.err[IRETH_ERR_CS_TIMEOUT], obsChan.err[IRETH_ERR_END_INVALID],
-             obsChan.err[IRETH_ERR_CHECKSUM]);
+             obsChan.err[IRETH_ERR_CHECKSUM], obsChan.err[OBS_ERR_SIN_PREAMBULO]);
     Serial.println(line);
 
     for (uint8_t i = 0; i < obsLinkCount; i++) {
@@ -1143,15 +1216,21 @@ static uint32_t         wsNext = 0;   ///< próxima línea del registro a enviar
 
 /** Registro desde la tarea web: va al UART y al ring buffer, sin pasar por Log. */
 void webLog(const char* fmt, ...) {
-    char buf[LOG_LINE_MAX];
+    char buf[LOG_LINE_MAX + 2];  // + "\r\n"
     va_list ap;
     va_start(ap, fmt);
-    int len = vsnprintf(buf, sizeof(buf), fmt, ap);
+    int len = vsnprintf(buf, LOG_LINE_MAX, fmt, ap);
     va_end(ap);
     if (len < 0) return;
-    if (len >= (int)sizeof(buf)) len = sizeof(buf) - 1;
-    Serial0.println(buf);
+    if (len >= LOG_LINE_MAX) len = LOG_LINE_MAX - 1;
     logPush(millis(), buf, len);
+
+    // En el UART, no meterse en medio de una línea de la tarea IR (pasaba al arrancar, en
+    // pleno menú). Espera la tarea web, con tope: la tarea IR nunca espera a la web.
+    for (uint8_t i = 0; i < 50 && Log.midLine(); i++) vTaskDelay(pdMS_TO_TICKS(2));
+    buf[len]     = '\r';
+    buf[len + 1] = '\n';
+    Serial0.write((const uint8_t*)buf, len + 2);  // una sola escritura: no se intercala
 }
 
 /** Formatea una línea del registro para el navegador: "<ms> <texto>". */

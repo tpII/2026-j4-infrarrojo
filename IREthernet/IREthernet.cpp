@@ -139,12 +139,14 @@ void IREthernetClass::buildFrame(IRFrame& f, uint8_t dst, uint8_t type,
 // ============================================================
 
 bool IREthernetClass::sendFrame(const IRFrame& frame) {
-#ifdef IRETH_OBSERVER
-    unsigned long startMs = millis();
-#endif
     // Detener receptor para evitar autorecepción durante el envío
     IrReceiver.stop();
     delay(IRETH_INTER_PKT_MS);
+#ifdef IRETH_OBSERVER
+    // Inicio del preamble, como en las tramas recibidas (sin la pausa previa, en la que
+    // el canal todavía está libre)
+    unsigned long startMs = millis();
+#endif
 
     // Paquete 0: PREAMBLE (0xAA / 0x55)
     IrSender.sendNEC(IRETH_PREAMBLE_ADDR, IRETH_PREAMBLE_CMD, 0);
