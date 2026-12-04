@@ -46,6 +46,15 @@
 /** Bits del campo FLAGS */
 #define IRETH_FLAG_MORE    0x01  ///< More Fragments: el emisor sigue con otra trama del mismo mensaje
 
+/**
+ * Bits 1–2 de FLAGS: índice de copia de una trama broadcast (0, 1, 2). Permite que un
+ * receptor que se perdió las primeras copias sepa cuánto tiempo pasó desde la primera
+ * (referencia común de tiempo para el arranque coordinado GO).
+ */
+#define IRETH_FLAG_COPY_MASK   0x06
+#define IRETH_FLAG_COPY_SHIFT  1
+#define IRETH_FLAG_COPY(flags) (((flags) & IRETH_FLAG_COPY_MASK) >> IRETH_FLAG_COPY_SHIFT)
+
 /** Dirección especial de broadcast (todos los nodos) */
 #define IRETH_ADDR_BROADCAST  0xF
 
@@ -122,6 +131,27 @@
 #define IRETH_RX_QUEUE_LEN    3
 
 // ============================================================
+// Duraciones (para la referencia de tiempo del broadcast)
+// ============================================================
+
+/** Duración de un paquete NEC (líder + 32 bits con complemento + stop) */
+#define IRETH_NEC_PKT_MS      68
+
+/** Paquetes NEC de una trama: preamble, DST/SRC, LEN/FLAGS, payload (2 B c/u), checksum */
+#define IRETH_FRAME_PKTS(len) (4 + ((len) + 1) / 2)
+
+/** Duración de sendFrame(): pausa inicial, paquetes con sus gaps y la espera final de 20 ms */
+#define IRETH_FRAME_MS(len)   (IRETH_INTER_PKT_MS + IRETH_FRAME_PKTS(len) * IRETH_NEC_PKT_MS + \
+                               (IRETH_FRAME_PKTS(len) - 1) * IRETH_INTER_PKT_MS + 20)
+
+/**
+ * Período entre copias de un broadcast con el canal libre: la trama, el DIFS de la copia
+ * siguiente y lo que tarda el log. IRETH_BCAST_EXTRA_MS se midió en hardware.
+ */
+#define IRETH_BCAST_EXTRA_MS  0
+#define IRETH_BCAST_PERIOD_MS(len) (IRETH_FRAME_MS(len) + IRETH_DIFS_MS + IRETH_BCAST_EXTRA_MS)
+
+// ============================================================
 // Estructura de trama
 // ============================================================
 
@@ -135,11 +165,48 @@ struct IRFrame {
     uint8_t type;                       ///< Tipo de frame (4 bits)
     uint8_t seq;                        ///< Número de secuencia (4 bits)
     uint8_t len;                        ///< Longitud del payload (0–IRETH_MAX_PAYLOAD)
-    uint8_t flags;                      ///< Flags de control (reservado)
+    uint8_t flags;                      ///< Flags de control (IRETH_FLAG_*)
     uint8_t payload[IRETH_MAX_PAYLOAD]; ///< Bytes de payload
     uint8_t checksum;                   ///< XOR checksum calculado
     bool    valid;                      ///< true si el frame fue parseado sin errores
+    unsigned long rxMs;                 ///< millis() al terminar de recibirla (tramas recibidas)
 };
+
+// ============================================================
+// Observación del canal (solo ESP32: la usa el nodo monitor)
+// ============================================================
+
+#if defined(ESP32)
+#define IRETH_OBSERVER 1
+#endif
+
+#ifdef IRETH_OBSERVER
+/** Tipo de evento observado */
+#define IRETH_OBS_RX     1  ///< trama válida recibida (de cualquier origen y destino)
+#define IRETH_OBS_TX     2  ///< trama emitida por este nodo (durante la emisión está sordo)
+#define IRETH_OBS_ERR    3  ///< trama que empezó (preamble) pero no se completó bien
+#define IRETH_OBS_STRAY  4  ///< señal IR que no es inicio de trama (ruido, control remoto, restos)
+
+/** Motivo de un IRETH_OBS_ERR */
+#define IRETH_ERR_HDR_TIMEOUT      1  ///< no llegó el paquete DST/SRC
+#define IRETH_ERR_LEN_TIMEOUT      2  ///< no llegó el paquete LEN/FLAGS
+#define IRETH_ERR_LEN_INVALID      3  ///< LEN mayor que IRETH_MAX_PAYLOAD
+#define IRETH_ERR_PAYLOAD_TIMEOUT  4  ///< faltó un paquete de payload
+#define IRETH_ERR_CS_TIMEOUT       5  ///< no llegó el paquete de checksum
+#define IRETH_ERR_END_INVALID      6  ///< el último paquete no tenía el marcador 0xEE
+#define IRETH_ERR_CHECKSUM         7  ///< checksum incorrecto
+
+struct IRObsEvent {
+    uint8_t       kind;     ///< IRETH_OBS_*
+    uint8_t       info;     ///< ERR: motivo (IRETH_ERR_*); STRAY: protocolo de IRremote
+    uint8_t       pkts;     ///< ERR: paquetes recibidos después del preamble
+    unsigned long startMs;  ///< inicio estimado (comienzo del preamble)
+    unsigned long endMs;    ///< fin de la trama o del último paquete recibido
+    IRFrame       frame;    ///< RX/TX: la trama; ERR: campos que llegaron; STRAY: payload[0..1] = addr, cmd
+};
+
+typedef void (*IRObserverFn)(const IRObsEvent& ev);
+#endif
 
 // ============================================================
 // Clase principal
@@ -220,6 +287,33 @@ public:
 
     void resetStats() { memset(&stats, 0, sizeof(stats)); }
     void printStats();
+
+    // ----------------------------------------------------------
+    // Referencia común de tiempo (broadcast)
+    // ----------------------------------------------------------
+
+    /**
+     * millis() local del fin de la primera copia del último broadcast que emitió este
+     * nodo. Es la misma referencia que calculan los receptores con bcastRefMs().
+     */
+    unsigned long lastBcastRefMs = 0;
+
+    /**
+     * Para un broadcast recibido, millis() local en que terminó su primera copia,
+     * aunque se haya recibido una copia posterior (corrige con el índice de copia).
+     */
+    unsigned long bcastRefMs(const IRFrame& f) const {
+        return f.rxMs - (unsigned long)IRETH_FLAG_COPY(f.flags) * IRETH_BCAST_PERIOD_MS(f.len);
+    }
+
+#ifdef IRETH_OBSERVER
+    /**
+     * Registra una función que recibe cada evento del canal: tramas de cualquier origen y
+     * destino (incluidos ACK ajenos), tramas propias, tramas rotas y señales sueltas.
+     * Se llama desde adentro de la librería (también durante send()): debe ser rápida.
+     */
+    void setObserver(IRObserverFn fn) { _observer = fn; }
+#endif
 
 // ============================================================
 // Módulo de Deduplicación (Stop-and-Wait ARQ)
@@ -351,7 +445,21 @@ private:
 
     // -- Checksum --
     uint8_t computeChecksum(const IRFrame& f);
+
+    unsigned long _lastTxEndMs = 0;  ///< millis() al terminar el último paquete emitido
+
+#ifdef IRETH_OBSERVER
+    IRObserverFn _observer = nullptr;
+    void notify(uint8_t kind, uint8_t info, uint8_t pkts, unsigned long startMs,
+                const IRFrame* frame);
+    void notifyStray(uint8_t proto, uint8_t addr, uint8_t cmd);
+#endif
 };
 
 /** Instancia global (estilo Arduino, similar a Serial, Wire, etc.) */
 extern IREthernetClass IREthernet;
+
+#if defined(ESP32)
+/** Destino del registro de la librería (por defecto &Serial). Solo afecta la salida de texto. */
+extern Print* IREthernetLogOut;
+#endif
