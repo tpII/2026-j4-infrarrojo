@@ -51,13 +51,15 @@ C también se puede manejar por USB con el mismo frontend de control que A y B.
 
 ## 4. Frontend de control (a cargo de otro integrante)
 
-- **Un solo archivo HTML** autocontenido (CSS y JS adentro), que se descarga una vez y
-  se abre con doble clic en Chrome o Edge. No hay servidor, no se instala nada y
-  funciona sin Internet.
+- **Un solo archivo HTML** autocontenido (CSS y JS adentro):
+  [terminal_nodo.html](terminal_nodo.html), en Chrome o Edge. Se abre con
+  [abrir_terminales.bat](abrir_terminales.bat), que lo sirve en `http://localhost` (sin
+  instalar nada, sin Internet) y abre una pestaña por placa.
 - Se conecta al nodo por USB con **Web Serial**. La primera vez el navegador pide
   elegir el puerto (regla de seguridad del navegador); después reconecta solo al
   enchufar un nodo ya autorizado.
-- Reconoce qué nodo es por el banner (`Nodo 0x1`, `0x2`, `0x3`) y se adapta.
+- Reconoce qué nodo es por el banner (`=== IREthernet Nodo 0x1 ===`, `[IRETH] Iniciado.
+  addr=0x1`) y se adapta.
 - Ofrece todos los comandos del monitor serie (botones y formularios, más una caja de
   comando libre), muestra el log, los contadores y exporta CSV.
 - **No requiere cambios en el firmware:** interpreta lo que los nodos ya imprimen.
@@ -65,11 +67,11 @@ C también se puede manejar por USB con el mismo frontend de control que A y B.
 **Por qué no puede servirlo el propio nodo:** para la PC, un Arduino Uno por USB es solo
 un puerto serie; no puede presentarse como servidor web ni como pendrive (lo decide el
 chip USB de la placa, no el firmware). Además quedan ~6 KB de flash libres. La ESP32 sí
-podría servirlo por WiFi, pero Web Serial no funciona en páginas `http://` (exige HTTPS
-o un archivo local), así que el archivo se usa descargado.
+podría servirlo por WiFi, pero Web Serial no funciona en páginas `http://` remotas
+(exige HTTPS o `localhost`).
 
-**Pendiente de verificar:** que Chrome y Edge permitan Web Serial en un archivo abierto
-con doble clic (`file://`). Si no, la alternativa es publicarlo en GitHub Pages (HTTPS).
+**Resuelto:** Web Serial no anda en un archivo abierto con doble clic (`file://`); por eso
+el lanzador lo sirve desde `http://localhost`, que el navegador trata como seguro.
 
 Formato de los comandos y de todo lo que imprimen los nodos:
 [interfaz_serie.md](interfaz_serie.md).

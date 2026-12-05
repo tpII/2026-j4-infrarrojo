@@ -122,26 +122,35 @@ arrancan juntas (ver [nodo_maestro.md, sección 6](nodo_maestro.md#6-arranque-co
 
 Un HTML local con Web Serial que reemplaza al monitor serie (ver [nodo_maestro.md,
 sección 4](nodo_maestro.md#4-frontend-de-control-a-cargo-de-otro-integrante)). No
-requiere cambios de firmware.
+requiere cambios de firmware. Hecho: [terminal_nodo.html](terminal_nodo.html) +
+[abrir_terminales.bat](abrir_terminales.bat) (sirve `docs/` en `http://localhost`).
 
 **Verificación:**
-- [ ] Abierto con doble clic en Chrome y en Edge, se conecta a un Uno y a la ESP32 (esta
-      sin reiniciarla) y reconoce qué nodo es.
+- [ ] Abierto con `abrir_terminales.bat` en Chrome y en Edge, se conecta a un Uno y a la
+      ESP32 (esta sin reiniciarla) y reconoce qué nodo es, también después de recibir un
+      string de otro nodo.
 - [ ] Con la página abierta, desenchufar y volver a enchufar el nodo: reconecta solo.
 - [ ] Todos los comandos de [interfaz_serie.md](interfaz_serie.md) funcionan desde la
       interfaz, igual que por el monitor serie.
-- [ ] Exporta un CSV con las columnas de la planilla.
+- [x] Exporta un CSV con las columnas de la planilla.
+
+  2026-12-04 (bitácora, sección 7): conexión, identidad, C sin reinicio, P/G y CSV
+  probados en un navegador; faltan el otro navegador y desenchufar/enchufar.
 
 ### Paso 5 — Interfaz del monitor del canal (a cargo de otro integrante)
 
 Página servida por C que muestra las líneas `[OBS]`, `[CHAN]` y `[LINK]` de forma
 prolija (ver [interfaz_serie.md, sección 5](interfaz_serie.md#5-nodo-c-por-wifi-monitor-del-canal)).
-Reemplaza a `INDEX_HTML` en `node_C.ino`.
+Hecho: `INDEX_HTML` en `node_C.ino`, con la misma fuente en
+[panel_monitoreo_preview.html](panel_monitoreo_preview.html).
 
 **Verificación:**
 - [ ] Muestra en vivo tramas, ACK, retransmisiones y tramas rotas durante una prueba
       entre A y B.
 - [ ] Repetir `T 1 10` desde C con la página abierta: mismo resultado que sin ella.
+
+  2026-12-04 (bitácora, sección 7): tramas, ACK y retransmisiones en vivo coinciden con
+  el `O` de C; esa corrida no tuvo colisiones (las tramas rotas se vieron en la demo).
 
 ### Paso 6 — Contadores nuevos y modos de carga y testigo — pendiente
 

@@ -422,3 +422,44 @@ Pasos 2 y 3 de [implementacion_nodo_maestro.md](implementacion_nodo_maestro.md),
 - **`[OBS] TX` arranca 100 ms antes del preámbulo:** en `sendFrame()`, el `startMs` del observador se toma antes de la pausa inicial de `IRETH_INTER_PKT_MS`. Por eso las tramas propias de C dan `dur=839` y las mismas tramas escuchadas `dur≈740`, y `propio_pct` sale sobreestimado. **Arreglado:** `startMs` se toma después de esa pausa (dentro de `#ifdef IRETH_OBSERVER`: los `.hex` de A y B dieron el mismo hash). Ahora las `[OBS] TX` dan `dur=740`, igual que las tramas escuchadas.
 - **Línea `[WEB]` intercalada en el menú:** al arrancar, `[WEB] Encendiendo WiFi...` (core 0) salió en medio de una línea del menú (`B → broadcast[WEB] Encendiendo WiFi...`). Es cosmético, pero un frontend que procese líneas la lee mal. **Arreglado:** `webLog()` espera (hasta 100 ms, la espera es de la tarea web y nunca de la IR) a que la tarea IR termine la línea en curso y escribe la suya en una sola llamada al UART. Al arrancar, la línea sale ahora entera entre dos líneas del menú.
 - La latencia DATA → ACK que mide C es muy estable: 802–805 ms (811 ms cuando el ACK es para C).
+
+## 7. Prueba en hardware de las interfaces web (2026-12-04)
+
+Rama `mejoras-back-front`: monitor del canal nuevo en C (`INDEX_HTML`, fuente en
+[panel_monitoreo_preview.html](panel_monitoreo_preview.html)) y terminal Web Serial
+([terminal_nodo.html](terminal_nodo.html) + [abrir_terminales.bat](abrir_terminales.bat)),
+revisados y corregidos antes de la prueba. Flasheo de C en
+[registro_flasheo.md](registro_flasheo.md). Log: `pruebas/2026-12-04/sesion_monitor_web_1.log`.
+
+### Monitor del canal (celular en `http://192.168.4.1`)
+
+Corrida `P 2 5` en A, `P 1 5` en B, `G 3` en A, después `O` en C.
+
+| Verificación | Esperado | Resultado | |
+|---|---|---|---|
+| Página nueva servida por C | Carga y se conecta sola | Carga, punto verde, recibe el historial al conectarse | ✅ |
+| Corrida con GO | Todo entregado | A → B 5/5 (6 tramas, 1 reintento por ACK perdido); B → A 5/5 (7 tramas, 2 reintentos); `t_go_ms=3000` en los dos | ✅ |
+| C contra emisores | `retx` = `txRetries` | `[LINK] 1>2 retx=1 ack_perdido=1`, `2>1 retx=2`; sin colisiones; `ocupado_pct=16.6`, `rx=27` | ✅ |
+| Página contra `O` de C | Mismos números | Ocupación 16,6 %, 27 tramas, 0 colisiones, latencia 803 ms, Jain 1,000, retx por enlace: igual en el celular | ✅ |
+| p_rt y éxito por enlace | Como los emisores: 10/13, A → B 5/6, B → A 5/7 | Daba 11/13 y A → B 100 %: contaba el ACK que C vio pero A no recibió. **Arreglado:** se descuentan los `ack_perdido`; ahora 76,9 %, 83,3 % y 71,4 %, y reintentos por trama 0,30 (= 3/10) | ❌ → ✅ |
+| S frente a G | S < G si hubo reintentos | Daba S = G = 0,11: S sumaba todas las tramas válidas. **Arreglado:** S solo suma los intentos que el emisor dio por buenos (ACK menos ACK perdidos, más broadcast nuevos): S 0,07, G 0,11 | ❌ → ✅ |
+| Ocupación con el canal quieto | Baja de a poco, como el `O` de C | Quedaba fija en 16,6 % y saltaba a 12,7 % al volver a la página (el celular se reconectó). La ventana sigue corriendo, así que el valor nuevo era correcto; el viejo estaba congelado porque el reloj de la página solo avanzaba con cada línea. **Arreglado:** el reloj de C se estima entre líneas y la ocupación baja sola | ❌ → ✅ |
+
+### Terminal por USB (`abrir_terminales.bat`)
+
+| Verificación | Resultado | |
+|---|---|---|
+| Una pestaña por placa, cada una con su identidad (A, B, C) | Sí | ✅ |
+| C no se reinicia al abrir el puerto desde el navegador | Sin reinicio; el celular siguió conectado | ✅ |
+| B sigue siendo B después de recibir un string de A (`De nodo 0x1`) | Sí (antes se confundía con A) | ✅ |
+| `P` en A y B, `G` en A desde los botones | Corrida completa | ✅ |
+| CSV de corridas | Se descarga | ✅ |
+
+### Observaciones
+
+- La ocupación, G y S del monitor se miden sobre la ventana desde el último `R`, igual
+  que el `[CHAN]` de C: el tiempo quieto después de una corrida las diluye. Para
+  comparar corridas, `R` en C antes de cada una y leer (o **Guardar corrida**) al terminar.
+- El preprocesador de Arduino cuenta las comillas dobles dentro de `INDEX_HTML`: una
+  comilla suelta en el JS hizo que tomara funciones de JS como C++ y la compilación
+  falló. Anotado en [interfaz_serie.md](interfaz_serie.md#5-nodo-c-por-wifi-monitor-del-canal).

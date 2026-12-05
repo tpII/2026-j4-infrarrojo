@@ -230,6 +230,19 @@ Arranque verificado por RTS antes del monitor.
 A y B no se reflashearon porque su binario es idéntico al de `0cb6572`; C se flasheó
 con el binario de esta tabla, compilado desde el mismo código que quedó en `138c8f8`.
 
+### Página nueva del monitor (mismo día, rama `mejoras-back-front`, sin commit)
+
+Solo C: `INDEX_HTML` reemplazado por el monitor nuevo (misma fuente que
+`docs/panel_monitoreo_preview.html`). Se grabó dos veces; la segunda, con los arreglos
+de p_rt, éxito por enlace, S y el reloj de la ocupación encontrados en la primera prueba.
+
+| Nodo | Puerto | Tamaño | sha256 del `.bin` |
+|------|--------|--------|-------------------|
+| C | COM13 | 1035902 B (79 %), RAM estática 84984 B | `285d3ab07a80ed7b532d6c45fdbd08ec1cbe9df6e454d6f792a825413bcaaed1` |
+
+Solo la aplicación (`0x10000`), 115200 baud, IO0–GND, `Hash of data verified`. Arranque
+verificado por RTS (`boot:0x13`, banner, AP listo). A y B no cambiaron.
+
 ### Herramientas auxiliares
 
 - En `C:\Users\estan\irb-tools`, fuera de `%TEMP%`: venv con pyserial, copia de

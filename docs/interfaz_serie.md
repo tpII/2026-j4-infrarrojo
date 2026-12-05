@@ -14,6 +14,21 @@ Las dos leen las mismas líneas de texto. Ver el diseño en [nodo_maestro.md](no
 
 ## 1. Conexión por USB (frontend de control)
 
+El frontend es [terminal_nodo.html](terminal_nodo.html) (Web Serial, Chrome o Edge). Se
+abre con [abrir_terminales.bat](abrir_terminales.bat): levanta un servidor local en
+`http://localhost:8000` (8000–8010, el primero libre) que sirve solo la carpeta `docs/`,
+y abre una pestaña por cada placa USB que encuentra (y otra si se enchufa una nueva
+mientras está abierto). Hace falta `localhost` porque Web Serial no funciona en un
+archivo abierto con doble clic.
+
+- La primera vez cada pestaña pide elegir el puerto (regla del navegador). Después cada
+  pestaña abre sola el primer puerto autorizado que esté libre; si otra pestaña ya lo
+  tiene, prueba el siguiente.
+- El COM que pasa el lanzador (`?com=COMx`) es solo informativo: el navegador no expone
+  el nombre del puerto. **Qué nodo es lo dice el nodo** (ver abajo).
+- Si se desenchufa la placa, la pestaña reconecta sola cuando vuelve **esa misma** placa.
+  Si la identidad cambia, limpia contadores e historial.
+
 | Parámetro | Valor |
 |-----------|-------|
 | Velocidad | 115200 baud, 8N1 |
@@ -37,7 +52,10 @@ Las dos leen las mismas líneas de texto. Ver el diseño en [nodo_maestro.md](no
 === IREthernet Nodo 0x3 (ESP32) ===                     ← C, con '?'
 ```
 
-Expresión sugerida: `/Nodo 0x([0-9A-F])/` o `/addr=0x([0-9A-F])/`.
+Expresión sugerida, anclada al principio de la línea:
+`/^\s*(?:=+\s*)?IREthernet\s+(?:—\s+)?Nodo\s+0x([123])\b/` o
+`/^\[(?:IRETH\] Iniciado\.|STATS\]) addr=0x([123])\b/`. **No** buscar `Nodo 0x` en
+cualquier parte: `📩 [MENSAJE REENSAMBLADO] De nodo 0x1` también lo contiene.
 `0x1` = A, `0x2` = B, `0x3` = C (ESP32).
 
 ## 2. Comandos
@@ -263,7 +281,7 @@ En un ACK, el enlace es el del DATA que confirma: el ACK de B a A cuenta en `1>2
 | Parámetro | Valor |
 |-----------|-------|
 | Red | AP `IREthernet-C`, clave `irethernet`, hasta 4 dispositivos |
-| Página | `http://192.168.4.1` (puerto 80). Hoy sirve un visor de log simple: la página nueva lo reemplaza |
+| Página | `http://192.168.4.1` (puerto 80): el monitor del canal (`INDEX_HTML` en `node_C.ino`) |
 | Datos | WebSocket `ws://192.168.4.1:81/`, solo lectura |
 
 **Mensajes del WebSocket:** cada mensaje de texto es una línea del log de C, con el
@@ -282,10 +300,25 @@ formato `<ms> <línea>`, por ejemplo:
 - Líneas de más de 160 bytes llegan partidas en dos mensajes.
 - El servidor corta a un cliente que deja de responder en ~20 s (heartbeat).
 
-**Para que C sirva la página nueva:** reemplazar el contenido de `INDEX_HTML` en
-`node_C/node_C.ino` (cadena `R"HTML( … )HTML"`). Hay lugar de sobra (~300 KB libres),
-pero tiene que ser un único archivo con el CSS y el JS adentro: la placa no tiene
-sistema de archivos. Después hay que reflashear C.
+**La página.** La fuente es [panel_monitoreo_preview.html](panel_monitoreo_preview.html)
+y es idéntica al contenido de `INDEX_HTML` en `node_C/node_C.ino` (cadena
+`R"HTML( … )HTML"`): un único archivo con el CSS y el JS adentro, porque la placa no
+tiene sistema de archivos. Si se cambia una, copiar a la otra y reflashear C. **Ojo:** el
+preprocesador de Arduino cuenta las comillas dobles aunque estén dentro de la cadena; una
+comilla doble suelta en una línea (por ejemplo `/"/g`) hace que tome funciones de JS como
+C++ y la compilación falla con `'function' does not name a type`. Usar `\x22`. Abierta
+desde la PC (`file://`) muestra el botón **Reproducir demo**, que pasa 60 s de líneas
+reales de C (sesión del 2026-12-04, dos colisiones de A y B).
+
+- Al (re)conectarse al WebSocket empieza de cero: el servidor reenvía las últimas ~200
+  líneas y se vuelven a procesar, así que no se cuentan dos veces. Si se corta, reintenta
+  cada 2 s.
+- Todo lo que muestra es **el canal visto desde C**: G y S salen del tiempo de aire de
+  las tramas que C escucha (cada colisión cuenta como dos intentos), y `p_rt` como ACK
+  vistos sobre intentos. Para el informe valen los contadores de los emisores
+  (`[STATS]`, `[TEST] fin`).
+- La ocupación se reancla en cada `[CHAN]` (tecla `O` o al terminar una corrida).
+- Exporta un CSV con una fila por corrida guardada (botón **Guardar corrida**).
 
 ## 6. Métricas a partir de las líneas
 
