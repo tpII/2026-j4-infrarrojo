@@ -52,8 +52,8 @@ C también se puede manejar por USB con el mismo frontend de control que A y B.
 ## 4. Frontend de control (a cargo de otro integrante)
 
 - **Un solo archivo HTML** autocontenido (CSS y JS adentro):
-  [terminal_nodo.html](terminal_nodo.html), en Chrome o Edge. Se abre con
-  [abrir_terminales.bat](abrir_terminales.bat), que lo sirve en `http://localhost` (sin
+  [terminal_nodo.html](../frontend/terminal_nodo.html), en Chrome o Edge. Se abre con
+  [abrir_terminales.bat](../frontend/abrir_terminales.bat), que lo sirve en `http://localhost` (sin
   instalar nada, sin Internet) y abre una pestaña por placa.
 - Se conecta al nodo por USB con **Web Serial**. La primera vez el navegador pide
   elegir el puerto (regla de seguridad del navegador); después reconecta solo al

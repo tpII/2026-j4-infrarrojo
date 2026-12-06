@@ -426,8 +426,8 @@ Pasos 2 y 3 de [implementacion_nodo_maestro.md](implementacion_nodo_maestro.md),
 ## 7. Prueba en hardware de las interfaces web (2026-12-04)
 
 Rama `mejoras-back-front`: monitor del canal nuevo en C (`INDEX_HTML`, fuente en
-[panel_monitoreo_preview.html](panel_monitoreo_preview.html)) y terminal Web Serial
-([terminal_nodo.html](terminal_nodo.html) + [abrir_terminales.bat](abrir_terminales.bat)),
+[panel_monitoreo_preview.html](../frontend/panel_monitoreo_preview.html)) y terminal Web Serial
+([terminal_nodo.html](../frontend/terminal_nodo.html) + [abrir_terminales.bat](../frontend/abrir_terminales.bat)),
 revisados y corregidos antes de la prueba. Flasheo de C en
 [registro_flasheo.md](registro_flasheo.md). Log: `pruebas/2026-12-04/sesion_monitor_web_1.log`.
 
