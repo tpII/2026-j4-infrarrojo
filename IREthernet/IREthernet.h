@@ -43,6 +43,7 @@
 #define IRETH_TYPE_NAK     0x2   ///< Error en recepción
 #define IRETH_TYPE_BEACON  0x3   ///< Anuncio de presencia (futuro)
 
+<<<<<<< HEAD
 /** Bits del campo FLAGS */
 #define IRETH_FLAG_MORE    0x01  ///< More Fragments: el emisor sigue con otra trama del mismo mensaje
 
@@ -55,6 +56,8 @@
 #define IRETH_FLAG_COPY_SHIFT  1
 #define IRETH_FLAG_COPY(flags) (((flags) & IRETH_FLAG_COPY_MASK) >> IRETH_FLAG_COPY_SHIFT)
 
+=======
+>>>>>>> catedra/main
 /** Dirección especial de broadcast (todos los nodos) */
 #define IRETH_ADDR_BROADCAST  0xF
 
@@ -71,12 +74,17 @@
 /** DIFS: período de escucha antes de transmitir (ms) */
 #define IRETH_DIFS_MS         200
 
+<<<<<<< HEAD
 /**
  * Slot time: unidad de backoff (ms). Debe superar el tiempo que tarda un nodo en
  * detectar una transmisión ajena (~170 ms: 100 ms de pausa inicial en sendFrame +
  * 67 ms del paquete NEC de preamble); si no, dos nodos en slots contiguos colisionan.
  */
 #define IRETH_SLOT_MS         200
+=======
+/** Slot time: unidad de backoff (ms) */
+#define IRETH_SLOT_MS         100
+>>>>>>> catedra/main
 
 /** Contention Window mínima (slots) */
 #define IRETH_CW_MIN          2
@@ -93,6 +101,7 @@
 /** Gap entre paquetes NEC dentro de una trama (ms) */
 #define IRETH_INTER_PKT_MS    100
 
+<<<<<<< HEAD
 /**
  * Timeout de espera de cada paquete NEC dentro de una trama (ms). Los paquetes llegan
  * cada ~170 ms (67 ms de NEC + INTER_PKT); si falta uno, la trama se abandona rápido
@@ -151,6 +160,8 @@
 #define IRETH_BCAST_EXTRA_MS  0
 #define IRETH_BCAST_PERIOD_MS(len) (IRETH_FRAME_MS(len) + IRETH_DIFS_MS + IRETH_BCAST_EXTRA_MS)
 
+=======
+>>>>>>> catedra/main
 // ============================================================
 // Estructura de trama
 // ============================================================
@@ -165,6 +176,7 @@ struct IRFrame {
     uint8_t type;                       ///< Tipo de frame (4 bits)
     uint8_t seq;                        ///< Número de secuencia (4 bits)
     uint8_t len;                        ///< Longitud del payload (0–IRETH_MAX_PAYLOAD)
+<<<<<<< HEAD
     uint8_t flags;                      ///< Flags de control (IRETH_FLAG_*)
     uint8_t payload[IRETH_MAX_PAYLOAD]; ///< Bytes de payload
     uint8_t checksum;                   ///< XOR checksum calculado
@@ -209,6 +221,15 @@ typedef void (*IRObserverFn)(const IRObsEvent& ev);
 #endif
 
 // ============================================================
+=======
+    uint8_t flags;                      ///< Flags de control (reservado)
+    uint8_t payload[IRETH_MAX_PAYLOAD]; ///< Bytes de payload
+    uint8_t checksum;                   ///< XOR checksum calculado
+    bool    valid;                      ///< true si el frame fue parseado sin errores
+};
+
+// ============================================================
+>>>>>>> catedra/main
 // Clase principal
 // ============================================================
 
@@ -236,10 +257,16 @@ public:
      * @param dst      Dirección destino (0x1–0xE o IRETH_ADDR_BROADCAST)
      * @param data     Puntero al buffer de datos a enviar
      * @param len      Longitud del buffer (máx IRETH_MAX_PAYLOAD)
+<<<<<<< HEAD
      * @param moreFrags true si a continuación se envía otra trama del mismo mensaje
      * @return true si se envió correctamente (ACK recibido o broadcast)
      */
     bool send(uint8_t dst, uint8_t* data, uint8_t len, bool moreFrags = false);
+=======
+     * @return true si se envió correctamente (ACK recibido o broadcast)
+     */
+    bool send(uint8_t dst, uint8_t* data, uint8_t len);
+>>>>>>> catedra/main
 
     /**
      * Intenta recibir una trama (no bloqueante si no hay preamble).
@@ -272,6 +299,7 @@ public:
 
     uint8_t myAddress;  ///< Dirección asignada a este nodo
 
+<<<<<<< HEAD
     /** Contadores para medir el desempeño del enlace (se ponen en cero con resetStats()) */
     struct Stats {
         uint16_t txFrames;     ///< tramas DATA emitidas (incluye reintentos y copias broadcast)
@@ -315,6 +343,8 @@ public:
     void setObserver(IRObserverFn fn) { _observer = fn; }
 #endif
 
+=======
+>>>>>>> catedra/main
 // ============================================================
 // Módulo de Deduplicación (Stop-and-Wait ARQ)
 // ============================================================
@@ -353,6 +383,7 @@ public:
 private:
     uint8_t _sendPin;
     uint8_t _recvPin;
+<<<<<<< HEAD
     uint8_t _seqTo[IRETH_MAX_NODES];  ///< Contador de secuencia por destino (cicla 0–15; [0xF] = broadcast)
     uint8_t _cw;    ///< Contention Window actual
     unsigned long _navUntil = 0;  ///< millis() hasta el que rige el NAV
@@ -364,6 +395,11 @@ private:
     IRFrame _rxQueue[IRETH_RX_QUEUE_LEN];
     uint8_t _rxHead;
     uint8_t _rxCount;
+=======
+    uint8_t _seq;   ///< Contador de secuencia (cicla 0–15)
+    uint8_t _cw;    ///< Contention Window actual
+    FrameDeduplicator _deduplicator;
+>>>>>>> catedra/main
 
     // -- Construcción y envío de tramas --
 
@@ -379,6 +415,7 @@ private:
      */
     bool sendFrame(const IRFrame& frame);
 
+<<<<<<< HEAD
     /**
      * Carrier sense durante DIFS. Si el canal está ocupado aplica el backoff
      * aleatorio y duplica la CW.
@@ -401,6 +438,8 @@ private:
      */
     bool sendBroadcast(const IRFrame& frame);
 
+=======
+>>>>>>> catedra/main
     // -- Recepción --
 
     /**
@@ -422,6 +461,7 @@ private:
 
     /**
      * Espera un ACK de un nodo específico con el número de secuencia indicado.
+<<<<<<< HEAD
      * Las tramas DATA que lleguen mientras tanto se aceptan y se encolan.
      * @param from  Nodo del que se espera el ACK (destino de la trama enviada)
      * @return true si llegó el ACK esperado dentro del timeout
@@ -454,12 +494,23 @@ private:
                 const IRFrame* frame);
     void notifyStray(uint8_t proto, uint8_t addr, uint8_t cmd);
 #endif
+=======
+     * @return true si llegó el ACK esperado dentro del timeout
+     */
+    bool waitForAck(uint8_t seq, uint16_t timeoutMs);
+
+    // -- Checksum --
+    uint8_t computeChecksum(const IRFrame& f);
+>>>>>>> catedra/main
 };
 
 /** Instancia global (estilo Arduino, similar a Serial, Wire, etc.) */
 extern IREthernetClass IREthernet;
+<<<<<<< HEAD
 
 #if defined(ESP32)
 /** Destino del registro de la librería (por defecto &Serial). Solo afecta la salida de texto. */
 extern Print* IREthernetLogOut;
 #endif
+=======
+>>>>>>> catedra/main

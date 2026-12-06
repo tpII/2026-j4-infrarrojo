@@ -100,8 +100,11 @@ Ir a **Tools → Manage Libraries** y buscar/instalar:
 | Librería | Versión mínima | Autor | Usada en |
 |----------|---------------|-------|----------|
 | `IRremote` | 4.3.0 | Armin Joachimsmeyer | Todos los nodos |
+<<<<<<< HEAD
 | `DHT sensor library` | 1.4.0 | Adafruit | Nodo Sensor |
 | `Adafruit Unified Sensor` | 1.1.0 | Adafruit | Dependencia del DHT |
+=======
+>>>>>>> catedra/main
 
 > [!IMPORTANT]
 > Instalar IRremote versión **4.x**, no la versión 2.x o 3.x. La API cambió significativamente.
@@ -120,6 +123,7 @@ qué puerto le corresponde a cada uno.
 ls /dev/cu.*
 ```
 
+<<<<<<< HEAD
 **Paso 2:** Conectar el **Arduino Sensor** y correr de nuevo:
 ```bash
 ls /dev/cu.*
@@ -127,13 +131,28 @@ ls /dev/cu.*
 El puerto nuevo que apareció es el del Sensor. Anotarlo. Ejemplo: `/dev/cu.usbserial-1410`
 
 **Paso 3:** Repetir para el **Arduino Actuador** y el **ESP32 Monitor**.
+=======
+**Paso 2:** Conectar el **Nodo A** y correr de nuevo:
+```bash
+ls /dev/cu.*
+```
+El puerto nuevo que apareció es el del Nodo A. Anotarlo. Ejemplo: `/dev/cu.usbserial-1410`
+
+**Paso 3:** Repetir para el **Nodo B** y el **Nodo C (ESP32)**.
+>>>>>>> catedra/main
 
 ### Ejemplo de resultado típico
 
 ```
+<<<<<<< HEAD
 /dev/cu.usbserial-1410    ← Arduino Sensor
 /dev/cu.usbserial-1420    ← Arduino Actuador
 /dev/cu.usbserial-1430    ← ESP32 Monitor (o /dev/cu.SLAB_USBtoUART3)
+=======
+/dev/cu.usbserial-1410    ← Nodo A
+/dev/cu.usbserial-1420    ← Nodo B
+/dev/cu.usbserial-1430    ← Nodo C (o /dev/cu.SLAB_USBtoUART3)
+>>>>>>> catedra/main
 ```
 
 > [!TIP]
@@ -147,9 +166,15 @@ El puerto nuevo que apareció es el del Sensor. Anotarlo. Ejemplo: `/dev/cu.usbs
 
 Arduino IDE 2 permite abrir múltiples ventanas. Procedimiento:
 
+<<<<<<< HEAD
 1. Abrir el sketch del **Nodo Monitor** (`node_monitor/node_monitor.ino`) → va a abrir la ventana principal
 2. **File → New Window** (o ⌘⇧N) → abrir el sketch del **Nodo Sensor**
 3. **File → New Window** → abrir el sketch del **Nodo Actuador**
+=======
+1. Abrir el sketch del **Nodo A** (`node_A/node_A.ino`) → va a abrir la ventana principal
+2. **File → New Window** (o ⌘⇧N) → abrir el sketch del **Nodo B** (`node_B/node_B.ino`)
+3. **File → New Window** → abrir el sketch del **Nodo C** (`node_C/node_C.ino`)
+>>>>>>> catedra/main
 
 En cada ventana, seleccionar:
 - La **board** correcta (Arduino Uno o WEMOS D1 R32)
@@ -189,10 +214,16 @@ sin necesidad de copiar de nuevo.
 
 ## 8. Compilar y cargar cada sketch
 
+<<<<<<< HEAD
 ### Orden recomendado
 
 Cargar primero el Actuador, después el Sensor, y por último el Monitor.  
 Así cuando el Sensor empiece a transmitir broadcasts, los otros ya están listos.
+=======
+### Orden de carga
+
+Podés cargar los sketches en cualquier orden. Cada nodo esperará comandos por el Serial Monitor una vez iniciado.
+>>>>>>> catedra/main
 
 ### Para cada sketch
 
@@ -206,6 +237,7 @@ Así cuando el Sensor empiece a transmitir broadcasts, los otros ya están listo
 
 En el Serial Monitor de cada nodo deberías ver al arrancar:
 
+<<<<<<< HEAD
 **Nodo Sensor:**
 ```
 ==================================
@@ -231,6 +263,30 @@ En el Serial Monitor de cada nodo deberías ver al arrancar:
 =========================================
 [IRETH] Iniciado. addr=0x1 sendPin=17 recvPin=16
 [MONITOR] Listo. Escuchando la red...
+=======
+**Nodo A (Arduino):**
+```
+============================
+  IREthernet — Nodo 0x1     
+============================
+[IRETH] Iniciado. addr=0x1 sendPin=3 recvPin=8
+```
+
+**Nodo B (Arduino):**
+```
+============================
+  IREthernet — Nodo 0x2     
+============================
+[IRETH] Iniciado. addr=0x2 sendPin=3 recvPin=8
+```
+
+**Nodo C (ESP32):**
+```
+====================================
+  IREthernet — Nodo 0x3 (ESP32)     
+====================================
+[IRETH] Iniciado. addr=0x3 sendPin=17 recvPin=16
+>>>>>>> catedra/main
 ```
 
 ---

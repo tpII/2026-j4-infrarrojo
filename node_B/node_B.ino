@@ -38,6 +38,7 @@
 #define APP_DATA       0x03  ///< datos genéricos (payload[1] = contador)
 #define APP_FRAG_CONT  0x40  ///< fragmento de string (continúa)
 #define APP_FRAG_END   0x41  ///< último fragmento de string (fin)
+<<<<<<< HEAD
 #define APP_GO         0x52  ///< arranque coordinado (broadcast): payload[1] = segundos hasta el inicio
 
 // El inicio tiene que caer después de la última copia del GO (~2,1 s después de la primera)
@@ -50,11 +51,14 @@
 #define APP_FRAG_TEXT_MAX  (IRETH_MAX_PAYLOAD - APP_FRAG_HDR)
 #define APP_MAX_FRAGS      16
 #define MAX_MSG_LEN        (APP_FRAG_TEXT_MAX * APP_MAX_FRAGS)  ///< 96 bytes
+=======
+>>>>>>> catedra/main
 
 // ============================================================
 // Estado de aplicación
 // ============================================================
 static uint8_t txCounter = 0;          ///< contador de transmisiones simples
+<<<<<<< HEAD
 static uint8_t txMsgId   = 0;          ///< ID del próximo mensaje fragmentado (cicla 0–15)
 static String  customMessage = "";     ///< string custom a enviar si está seteado
 
@@ -87,6 +91,14 @@ static uint16_t      runN       = 0;
 static bool          runPending = false;  ///< GO recibido: inicio programado en runStartMs
 static unsigned long runStartMs = 0;
 static unsigned long goRefMs    = 0;      ///< referencia común de tiempo del último GO
+=======
+static String  customMessage = "";     ///< string custom a enviar si está seteado
+
+// Buffer de reensamblado en recepción
+#define MAX_MSG_BUF 256
+static char    rxMsgBuffer[MAX_MSG_BUF];
+static uint16_t rxMsgLen = 0;
+>>>>>>> catedra/main
 
 // Buffer de lectura por Serial
 static String  serialLineBuf = "";
@@ -104,11 +116,14 @@ void printMenu() {
     Serial.println(F("  A       → ráfaga (fuerza colisiones)"));
     Serial.println(F("  M <txt> → setear mensaje (ej: M HOLA DESDE NODO 2)"));
     Serial.println(F("  C       → borrar mensaje (vuelve a contador)"));
+<<<<<<< HEAD
     Serial.println(F("  T <d> <n> → prueba: n mensajes a d (1/2/3/B), X aborta"));
     Serial.println(F("  P <d> <n> → armar prueba (arranca con un GO), X desarma"));
     Serial.println(F("  G [s]   → GO: arranque coordinado en s seg (3-60, def 3)"));
     Serial.println(F("  S       → estadísticas"));
     Serial.println(F("  R       → resetear estadísticas"));
+=======
+>>>>>>> catedra/main
     Serial.println(F("  ?       → este menú"));
     if (customMessage.length() > 0) {
         Serial.print(F("  [Mensaje activo]: \""));
@@ -122,12 +137,17 @@ void printMenu() {
 
 /**
  * Envía un string largo fragmentándolo en tramas de hasta 8 bytes
+<<<<<<< HEAD
  * (2 bytes de control APP_FRAG + MSG_ID/FRAG_IDX + hasta 6 bytes de texto por trama).
+=======
+ * (1 byte de control APP_FRAG + hasta 7 bytes de texto por trama).
+>>>>>>> catedra/main
  */
 bool sendStringFragmented(uint8_t dst, const String& text) {
     uint8_t totalLen = text.length();
     uint8_t offset = 0;
     uint8_t fragIndex = 0;
+<<<<<<< HEAD
     uint8_t msgId = txMsgId++ & 0x0F;
 
     Serial.print(F("[APP-TX] Iniciando envío de string ("));
@@ -135,10 +155,17 @@ bool sendStringFragmented(uint8_t dst, const String& text) {
     Serial.print(F(" bytes, msg="));
     Serial.print(msgId);
     Serial.print(F(") a dst=0x"));
+=======
+
+    Serial.print(F("[APP-TX] Iniciando envío de string ("));
+    Serial.print(totalLen);
+    Serial.print(F(" bytes) a dst=0x"));
+>>>>>>> catedra/main
     Serial.println(dst, HEX);
 
     while (offset < totalLen) {
         uint8_t chunk = totalLen - offset;
+<<<<<<< HEAD
         if (chunk > APP_FRAG_TEXT_MAX) chunk = APP_FRAG_TEXT_MAX;
 
         bool isLast = (offset + chunk >= totalLen);
@@ -148,6 +175,16 @@ bool sendStringFragmented(uint8_t dst, const String& text) {
 
         for (uint8_t i = 0; i < chunk; i++) {
             payload[APP_FRAG_HDR + i] = (uint8_t)text.charAt(offset + i);
+=======
+        if (chunk > 7) chunk = 7; // máx 7 bytes útiles por trama de 8 bytes
+
+        bool isLast = (offset + chunk >= totalLen);
+        uint8_t payload[8];
+        payload[0] = isLast ? APP_FRAG_END : APP_FRAG_CONT;
+
+        for (uint8_t i = 0; i < chunk; i++) {
+            payload[1 + i] = (uint8_t)text.charAt(offset + i);
+>>>>>>> catedra/main
         }
 
         Serial.print(F("[APP-TX] Fragmento "));
@@ -158,11 +195,19 @@ bool sendStringFragmented(uint8_t dst, const String& text) {
         Serial.print(isLast ? F("END") : F("CONT"));
         Serial.print(F("]: \""));
         for (uint8_t i = 0; i < chunk; i++) {
+<<<<<<< HEAD
             Serial.print((char)payload[APP_FRAG_HDR + i]);
         }
         Serial.println(F("\""));
 
         bool ok = IREthernet.send(dst, payload, APP_FRAG_HDR + chunk, !isLast);
+=======
+            Serial.print((char)payload[1 + i]);
+        }
+        Serial.println(F("\""));
+
+        bool ok = IREthernet.send(dst, payload, 1 + chunk);
+>>>>>>> catedra/main
         if (!ok) {
             Serial.print(F("[APP-TX] !! Falló envío en fragmento "));
             Serial.println(fragIndex);
@@ -176,11 +221,15 @@ bool sendStringFragmented(uint8_t dst, const String& text) {
         }
     }
 
+<<<<<<< HEAD
     if (dst == IRETH_ADDR_BROADCAST) {
         Serial.println(F("[APP-TX] ✅ String completo enviado (broadcast, sin confirmación)"));
     } else {
         Serial.println(F("[APP-TX] ✅ String completo enviado y confirmado!"));
     }
+=======
+    Serial.println(F("[APP-TX] ✅ String completo enviado y confirmado!"));
+>>>>>>> catedra/main
     return true;
 }
 
@@ -218,6 +267,7 @@ void handlePing(uint8_t srcAddr) {
 }
 
 /**
+<<<<<<< HEAD
  * Descarta un mensaje a medias, mostrando lo que se había acumulado.
  */
 void discardReasm(ReasmSlot& slot, const __FlashStringHelper* reason) {
@@ -360,6 +410,8 @@ void handleFragment(const IRFrame& frame) {
 }
 
 /**
+=======
+>>>>>>> catedra/main
  * Procesa un frame recibido y realiza el reensamblado si es fragmento.
  */
 void handleFrame(const IRFrame& frame) {
@@ -383,7 +435,46 @@ void handleFrame(const IRFrame& frame) {
 
     // Manejo de fragmentos de texto
     if (type == APP_FRAG_CONT || type == APP_FRAG_END) {
+<<<<<<< HEAD
         handleFragment(frame);
+=======
+        uint8_t textBytes = frame.len - 1;
+        for (uint8_t i = 0; i < textBytes; i++) {
+            if (rxMsgLen < MAX_MSG_BUF - 1) {
+                rxMsgBuffer[rxMsgLen++] = (char)frame.payload[1 + i];
+            }
+        }
+
+        if (type == APP_FRAG_END) {
+            rxMsgBuffer[rxMsgLen] = '\0'; // terminador nulo
+
+            Serial.println(F("---------------------------------------------"));
+            Serial.print(F("📩 [MENSAJE REENSAMBLADO] De nodo 0x"));
+            Serial.print(frame.src, HEX);
+            Serial.print(F(" ("));
+            Serial.print(rxMsgLen);
+            Serial.println(F(" bytes):"));
+            
+            Serial.print(F("   HEX:   "));
+            for (uint8_t i = 0; i < rxMsgLen; i++) {
+                if ((uint8_t)rxMsgBuffer[i] < 0x10) Serial.print('0');
+                Serial.print((uint8_t)rxMsgBuffer[i], HEX);
+                Serial.print(' ');
+            }
+            Serial.println();
+
+            Serial.print(F("   ASCII: \""));
+            Serial.print(rxMsgBuffer);
+            Serial.println(F("\""));
+            Serial.println(F("---------------------------------------------"));
+
+            rxMsgLen = 0; // reset buffer
+        } else {
+            Serial.print(F("   [Fragmento parcial acumulado: "));
+            Serial.print(rxMsgLen);
+            Serial.println(F(" bytes]"));
+        }
+>>>>>>> catedra/main
         return;
     }
 
@@ -391,12 +482,18 @@ void handleFrame(const IRFrame& frame) {
     if (type == APP_PING) {
         handlePing(frame.src);
     } else if (type == APP_DATA) {
+<<<<<<< HEAD
         appDataRx++;
         Serial.print(F("   [Dato simple] Contador: "));
         if (frame.len > 1) Serial.println(frame.payload[1]);
         else Serial.println(F("N/A"));
     } else if (type == APP_GO && frame.dst == IRETH_ADDR_BROADCAST) {
         handleGo(frame);
+=======
+        Serial.print(F("   [Dato simple] Contador: "));
+        if (frame.len > 1) Serial.println(frame.payload[1]);
+        else Serial.println(F("N/A"));
+>>>>>>> catedra/main
     }
 }
 
@@ -404,6 +501,7 @@ void handleFrame(const IRFrame& frame) {
 // Procesamiento de comandos serie
 // ============================================================
 
+<<<<<<< HEAD
 void printAppStats() {
     IREthernet.printStats();
     Serial.print(F("[APPSTATS] msgsOk="));
@@ -533,6 +631,8 @@ bool parseRunArgs(const String& cmd, uint8_t& dst, uint16_t& n) {
     return false;
 }
 
+=======
+>>>>>>> catedra/main
 void processCommand(const String& cmd) {
     if (cmd.length() == 0) return;
 
@@ -544,12 +644,15 @@ void processCommand(const String& cmd) {
         } else if (cmd.length() > 1) {
             customMessage = cmd.substring(1);
         }
+<<<<<<< HEAD
         if (customMessage.length() > MAX_MSG_LEN) {
             customMessage.remove(MAX_MSG_LEN);
             Serial.print(F("[APP] Mensaje truncado al máximo de "));
             Serial.print(MAX_MSG_LEN);
             Serial.println(F(" bytes"));
         }
+=======
+>>>>>>> catedra/main
         Serial.print(F("[APP] Mensaje seteado: \""));
         Serial.print(customMessage);
         Serial.print(F("\" ("));
@@ -564,6 +667,7 @@ void processCommand(const String& cmd) {
         return;
     }
 
+<<<<<<< HEAD
     if (firstChar == 'T' || firstChar == 't') {
         uint8_t dst;
         uint16_t n;
@@ -617,6 +721,8 @@ void processCommand(const String& cmd) {
         return;
     }
 
+=======
+>>>>>>> catedra/main
     if (firstChar == 'B' || firstChar == 'b') {
         Serial.println(F("[APP] Enviando BROADCAST..."));
         sendMessage(IRETH_ADDR_BROADCAST);
@@ -673,6 +779,7 @@ void loop() {
             handleFrame(frame);
         }
     }
+<<<<<<< HEAD
     checkReasmTimeouts();
 
     // --- Corrida armada: arrancar en el instante acordado por el GO ---
@@ -680,6 +787,8 @@ void loop() {
         runPending = runArmed = false;
         runTest(runDst, runN, true);
     }
+=======
+>>>>>>> catedra/main
 
     // --- Lectura de comandos por Serial ---
     while (Serial.available()) {

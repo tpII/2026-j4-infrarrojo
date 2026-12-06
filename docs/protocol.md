@@ -35,10 +35,16 @@ librería `IRremote`.
 | Evento | Duración |
 |--------|----------|
 | Un paquete NEC completo | ~67 ms |
+<<<<<<< HEAD
 | Gap entre paquetes NEC dentro de una trama (`INTER_PKT`) | 100 ms |
 | Separación entre inicios de paquetes consecutivos | ~170 ms |
 | Trama DATA con 8 bytes de payload (8 paquetes) | ~1,4 s (medido) |
 | Trama ACK (4 paquetes, 0 bytes de payload) | ~0,7 s |
+=======
+| Gap entre paquetes NEC dentro de una trama | 100 ms |
+| Trama de 5 paquetes (4 bytes payload) | ~835 ms |
+| Trama ACK (3 paquetes, 0 bytes payload) | ~501 ms |
+>>>>>>> catedra/main
 
 ---
 
@@ -60,7 +66,11 @@ Paquete 1: ADDR/TYPE
 
 Paquete 2: LEN/FLAGS
   addr = LEN       (longitud del payload, 0–8 bytes)
+<<<<<<< HEAD
   cmd  = FLAGS     (bits de control, ver "Flags")
+=======
+  cmd  = FLAGS     (bits de control, reservado para futuro uso)
+>>>>>>> catedra/main
 
 Paquetes 3..N: PAYLOAD (2 bytes por paquete)
   addr = payload[2*i]
@@ -89,8 +99,13 @@ Pkt 4: addr=0xAA^0x31^0x02^0x02^0x00^0x80^0x01 = XOR, cmd=0xEE  ← CHECKSUM/END
 
 | Valor | Nodo |
 |-------|------|
+<<<<<<< HEAD
 | `0x1` | Nodo A (Arduino Uno) |
 | `0x2` | Nodo B (Arduino Uno) |
+=======
+| `0x1` | Nodo A (Arduino Uno/Nano) |
+| `0x2` | Nodo B (Arduino Uno/Nano) |
+>>>>>>> catedra/main
 | `0x3` | Nodo C (ESP32 Wemos D1 R32) |
 | `0xF` | Broadcast (todos los nodos) |
 | `0x0` | Reservado |
@@ -105,6 +120,7 @@ Pkt 4: addr=0xAA^0x31^0x02^0x02^0x00^0x80^0x01 = XOR, cmd=0xEE  ← CHECKSUM/END
 | `0x2` | `NAK` | Error en recepción (checksum inválido) |
 | `0x3` | `BEACON` | Anuncio de presencia (futuro) |
 
+<<<<<<< HEAD
 ### Flags (8 bits)
 
 | Bit | Nombre | Significado |
@@ -136,6 +152,13 @@ payload[2..] = hasta 6 bytes de texto
 
 El receptor reensambla en un buffer por nodo origen y descarta el mensaje si llega un
 fragmento fuera de secuencia, si empieza otro mensaje o si pasan 30 s sin fragmentos.
+=======
+### Número de secuencia (4 bits)
+
+Rango 0–15, cicla automáticamente. En Stop-and-Wait (PoC actual) solo se usa para  
+que el ACK referencie el frame correcto. El receptor descarta frames con el mismo  
+SEQ que el último recibido (deduplicación básica).
+>>>>>>> catedra/main
 
 ### Checksum
 
@@ -153,6 +176,7 @@ checksum = dst ^ src ^ type ^ seq ^ len ^ flags ^ payload[0] ^ ... ^ payload[n-1
 
 | Parámetro | Valor | Descripción |
 |-----------|-------|-------------|
+<<<<<<< HEAD
 | `SIFS` | 120 ms | Short Inter-Frame Space: espera entre recibir una trama y enviar su ACK |
 | `DIFS` | 200 ms | Distributed IFS: período de escucha antes de transmitir |
 | `SLOT_TIME` | 200 ms | Unidad de backoff. Debe superar el tiempo de detección de una transmisión ajena (~170 ms). |
@@ -168,10 +192,21 @@ checksum = dst ^ src ^ type ^ seq ^ len ^ flags ^ payload[0] ^ ... ^ payload[n-1
 | `YIELD` | 1000 ms | Espera del emisor al terminar un mensaje, para ceder el canal |
 | `BCAST_REPEAT` | 3 | Copias de cada trama broadcast |
 | `RX_QUEUE_LEN` | 3 | Tramas recibidas durante una transmisión propia que se guardan |
+=======
+| `SIFS` | 120 ms | Short Inter-Frame Space: tiempo mínimo entre trama y su ACK |
+| `DIFS` | 200 ms | Distributed IFS: período de escucha antes de transmitir |
+| `SLOT_TIME` | 100 ms | Unidad mínima de backoff |
+| `CW_MIN` | 2 | Contention Window inicial (slots) |
+| `CW_MAX` | 16 | Contention Window máxima (slots) |
+| `MAX_RETRY` | 5 | Reintentos antes de declarar fallo |
+| `ACK_TIMEOUT` | 2000 ms | Tiempo máximo de espera del ACK |
+| `INTER_PKT` | 100 ms | Gap entre paquetes NEC dentro de una trama |
+>>>>>>> catedra/main
 
 ### Máquina de estados del transmisor
 
 ```
+<<<<<<< HEAD
 send(dst, data, moreFrags)
   │  SEQ = seqTo[dst]++          (se consume siempre)
   ▼
@@ -215,6 +250,43 @@ Al terminar un mensaje, el emisor activa su propio NAV durante `YIELD` ms. Sin e
 nodo con tráfico continuo deja sin canal a los demás (inanición, medida en las pruebas
 del 2026-10-25).
 
+=======
+                      ┌─────────────────────────┐
+                      │         IDLE             │
+                      │  (nodo no transmite)      │
+                      └──────────┬──────────────-┘
+                                 │ quiero transmitir
+                                 ▼
+                      ┌─────────────────────────┐
+                      │   CARRIER SENSE          │
+                      │  Escuchar por DIFS       │
+                      │  (200 ms)                │
+                      └──────────┬───────────────┘
+                    libre        │        ocupado
+               ┌─────────────────┘         │
+               ▼                           ▼
+  ┌────────────────────┐      ┌────────────────────────┐
+  │   TRANSMIT         │      │   BACKOFF               │
+  │   Enviar trama     │      │   Esperar random        │
+  └─────────┬──────────┘      │   [0..CW] * SLOT_TIME  │
+            │                 │   CW se duplica         │
+            │                 └────────────┬───────────-┘
+            ▼                              │ backoff expiró
+  ┌────────────────────┐                   │
+  │   WAIT ACK         │◄──────────────────┘
+  │   (ACK_TIMEOUT)    │     (re-intentar carrier sense)
+  └─────────┬──────────┘
+     OK      │       NO ACK
+  ┌──────────┘         │
+  ▼                    ▼
+ÉXITO             retry++ / CW*=2
+                  retry >= MAX_RETRY?
+                       │ sí
+                       ▼
+                    ERROR
+```
+
+>>>>>>> catedra/main
 ### Detección de colisión (implícita por ausencia de ACK)
 
 El canal IR no permite detección de colisión durante la transmisión (no se puede  
@@ -222,6 +294,7 @@ escuchar el propio canal mientras se emite). La colisión se infiere cuando el
 transmisor **no recibe ACK** dentro del timeout. El backoff exponencial reduce la  
 probabilidad de colisiones repetidas.
 
+<<<<<<< HEAD
 ### ¿Qué pasa si dos nodos quieren transmitir a la vez?
 
 Es la situación que cubre el CSMA/CA; no hace falta un mecanismo aparte (un "watchdog"
@@ -246,6 +319,8 @@ cada uno a A al mismo tiempo, 10/10 entregados, con un reintento por nodo. El no
 como observador del canal, muestra estas colisiones en vivo: tramas rotas (`[OBS] ERR`)
 y retransmisiones (`nota=retx`), ver [interfaz_serie.md](interfaz_serie.md).
 
+=======
+>>>>>>> catedra/main
 ### Flujo de recepción y ACK
 
 ```
@@ -254,6 +329,7 @@ Receptor detecta PREAMBLE (0xAA/0x55)
     → verifica checksum
     → si OK y DST == myAddr o BROADCAST:
         si TYPE == DATA y DST != BROADCAST:
+<<<<<<< HEAD
             esperar SIFS (120 ms)
             enviar ACK frame
         entregar payload a la aplicación
@@ -262,6 +338,13 @@ Receptor detecta PREAMBLE (0xAA/0x55)
         activar NAV (1000 ms, o 1400 ms si trae FLAG_MORE)
     → si falta un paquete por más de PKT_TIMEOUT, o checksum/END inválidos:
         descartar (sin NAK: el transmisor reintenta por timeout)
+=======
+            esperar SIFS (50 ms)
+            enviar ACK frame
+        entregar payload a la aplicación
+    → si checksum inválido:
+        enviar NAK (opcional, el transmisor reintenta por timeout de todas formas)
+>>>>>>> catedra/main
 ```
 
 ---
@@ -291,6 +374,7 @@ El uso de `IrReceiver.stop()` antes de cada transmisión evita este problema.
 
 ### Broadcast y ACK
 
+<<<<<<< HEAD
 Los frames con DST=0xF (broadcast) **no generan ACK**. Si múltiples nodos
 respondieran simultáneamente al mismo broadcast, las respuestas colisionarían.
 
@@ -323,6 +407,11 @@ resonador cerámico (tolerancia de hasta ±0,5 %), así que dos nodos pueden sep
 hasta ~5 ms por segundo después del GO. Alcanza para arrancar juntos, pero en corridas
 largas con ranuras de tiempo (ALOHA ranurado) conviene repetir el GO.
 
+=======
+Los frames con DST=0xF (broadcast) **no generan ACK**. Si múltiples nodos  
+respondieran simultáneamente al mismo broadcast, las respuestas colisionarían.
+
+>>>>>>> catedra/main
 ---
 
 ## Comparación con IEEE 802.3 (Ethernet)
@@ -332,7 +421,11 @@ largas con ranuras de tiempo (ALOHA ranurado) conviene repetir el GO.
 | Acceso al medio | CSMA/CD | CSMA/CA |
 | Detección colisión | Eléctrica (mid-TX) | Implícita (ACK timeout) |
 | Capa física | Cable coaxial / par trenzado | IR 38 kHz (NEC) |
+<<<<<<< HEAD
 | Velocidad | 10 Mbps (original) | ~2 B/s (~16 bit/s) de goodput medido en unicast; ~1,4 s por trama de 8 bytes |
+=======
+| Velocidad | 10 Mbps (original) | ~2 bytes / 600 ms ≈ ~3 bps útiles |
+>>>>>>> catedra/main
 | Direcciones | 48 bits (MAC) | 4 bits (hasta 15 nodos) |
 | Checksum | CRC-32 | XOR simple |
 | Retransmisión | No (best-effort) | Sí (hasta MAX_RETRY=5) |
