@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IREthernet J4 · Terminal de Control de Nodo</title>
+<style>
+/* Misma paleta que el monitor del canal (INDEX_HTML de node_C): neutros para todo
+   lo que no es un error; rojo/ámbar solo para errores y advertencias. El acento
+   identifica al nodo: A azul, B verde azulado, C violeta. Claro u oscuro según el sistema. */
+:root{
+  color-scheme:light dark;
+  --page:#f6f6f6;--surface:#ffffff;--raised:#f2f2f2;--code:#fafafa;
+  --ink:#191919;--ink-2:#5f5f5f;--ink-3:#8a8a8a;--line:rgba(11,11,11,.10);
+  --accent:#8a8a8a;--accent-ink:#5f5f5f;--accent-wash:rgba(11,11,11,.05);--pri:#3d3d3d;
+  --ok:#0aac23;--ok-ink:#006c10;
+  --warn:#fbb315;--warn-ink:#875a00;--warn-wash:rgba(251,179,21,.16);
+  --crit:#dc3c3d;--crit-ink:#b42324;--crit-wash:rgba(220,60,61,.10);
+}
+body.node-1{--accent:#257de0;--accent-ink:#1b64be;--accent-wash:rgba(37,125,224,.09);--pri:#1b64be}
+body.node-2{--accent:#00b894;--accent-ink:#00775e;--accent-wash:rgba(0,184,148,.10);--pri:#00775e}
+body.node-3{--accent:#8b6fe0;--accent-ink:#5b3fb8;--accent-wash:rgba(139,111,224,.10);--pri:#6a4cc9}
+@media (prefers-color-scheme:dark){
+  :root{
+    --page:#0b0b0b;--surface:#191919;--raised:#222222;--code:#121212;
+    --ink:#efefef;--ink-2:#9c9c9c;--ink-3:#747474;--line:rgba(255,255,255,.10);
+    --accent:#747474;--accent-ink:#bdbdbd;--accent-wash:rgba(255,255,255,.06);--pri:#4a4a4a;
+    --ok-ink:#53c556;--warn-ink:#fbb315;--warn-wash:rgba(251,179,21,.12);
+    --crit-ink:#ff7b7b;--crit-wash:rgba(220,60,61,.16);
+  }
+  body.node-1{--accent:#338ced;--accent-ink:#84b9f3;--accent-wash:rgba(51,140,237,.13);--pri:#2f7fd6}
+  body.node-2{--accent:#00a888;--accent-ink:#4fd3b5;--accent-wash:rgba(0,168,136,.14);--pri:#00866c}
+  body.node-3{--accent:#9d85e8;--accent-ink:#c0b0f5;--accent-wash:rgba(157,133,232,.14);--pri:#7b61d6}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:8px 10px;padding:9px 14px;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:inset 0 -2px 0 var(--accent);flex-wrap:wrap;flex:none}
+.node-id-badge{display:flex;align-items:center;gap:8px;padding:4px 11px;border-radius:8px;background:var(--accent-wash);border:1px solid var(--accent);font-weight:600;font-size:12.5px;color:var(--ink-2)}
+.node-id-badge .addr{font-size:13.5px;color:var(--accent-ink);font-weight:700}
+.conn-badge{display:inline-flex;align-items:center;gap:7px;padding:2px 10px;border-radius:999px;font-size:12px;color:var(--ink-2);border:1px solid var(--line)}
+#dot{width:8px;height:8px;border-radius:50%;background:var(--ink-3)}
+#dot.on{background:var(--ok)}
+#dot.lost{background:var(--crit)}
+.sp{flex:1}
+button,input,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+button{cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+button:hover:not(:disabled){background:var(--raised)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
+button.pri:hover:not(:disabled){background:var(--pri);filter:brightness(1.1)}
+button.danger{color:var(--crit-ink);border-color:var(--crit)}
+button.danger:hover:not(:disabled){background:var(--crit-wash)}
+.workspace{flex:1;display:grid;grid-template-columns:1fr 330px;overflow:hidden}
+@media(max-width:1040px){.workspace{grid-template-columns:1fr;overflow-y:auto}body{height:auto;overflow:auto}}
+.main-col{display:flex;flex-direction:column;gap:12px;padding:12px;overflow-y:auto}
+.help-sidebar{background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow-y:auto;padding:12px;gap:10px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:9px}
+.box-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.box-h h2{font-size:13.5px;margin:0;font-weight:650}
+.tag{font-size:11.5px;color:var(--ink-3)}
+.lbl{font-size:12px;color:var(--ink-2)}
+.composer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:11px}
+.sub-card{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.sub-card h3{margin:0;font-size:12px;font-weight:650;color:var(--ink);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.sub-card h3 .tag{font-weight:400}
+.row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.row input[type="text"]{flex:1;min-width:150px}
+.dst-btns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.dst-btn{padding:6px 5px;justify-content:center;font-size:12px}
+.dst-btn.active{background:var(--accent-wash);border-color:var(--accent);color:var(--accent-ink);font-weight:650}
+.seg{padding:3px 9px;font-size:11.5px}
+.seg.active{border-color:var(--accent);color:var(--accent-ink);background:var(--accent-wash)}
+#nodeCObsBar{display:none;border:1px solid var(--line);box-shadow:inset 3px 0 0 var(--accent);background:var(--surface);border-radius:8px;padding:8px 10px;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.stats-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px}
+.stat-item{border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.stat-item span{display:block;font-size:11px;color:var(--ink-2)}
+.stat-item strong{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}
+.stat-item.is-err{border-color:var(--crit);background:var(--crit-wash)}
+.stat-item.is-err strong{color:var(--crit-ink)}
+.stat-item.is-warn{background:var(--warn-wash);border-color:transparent}
+.stat-item.is-warn strong{color:var(--warn-ink)}
+.tbl-wrap{max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{color:var(--ink-2);font-weight:600;background:var(--surface);position:sticky;top:0}
+td.empty{text-align:center;color:var(--ink-3);padding:16px}
+tr.row-err td{background:var(--crit-wash)}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.pill{display:inline-block;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--line);color:var(--ink-2);white-space:nowrap}
+.pill.tx{background:var(--accent-wash);border-color:transparent;color:var(--accent-ink)}
+.pill.ok{color:var(--ok-ink)}
+.pill.err{background:var(--crit);border-color:var(--crit);color:#fff}
+#log{height:200px;overflow-y:auto;margin:0;padding:8px 10px;background:var(--code);border:1px solid var(--line);border-radius:6px;font:11.5px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+#log div{display:flex;gap:8px;padding-left:4px}
+#log .t{color:var(--ink-3);min-width:7ch;text-align:right;flex:none}
+#log .l-ir,#log .l-sys{color:var(--ink-3)}
+#log .l-obs,#log .l-app{color:var(--ink)}
+#log .l-test{color:var(--accent-ink)}
+#log .l-cmd{color:var(--accent-ink);font-weight:650}
+#log .l-warn{color:var(--warn-ink)}
+#log div.e{background:var(--crit-wash);box-shadow:inset 2px 0 0 var(--crit)}
+#log .l-err{color:var(--crit-ink);font-weight:600}
+.help-sec{border:1px solid var(--line);border-radius:7px;padding:9px;display:flex;flex-direction:column;gap:5px}
+.help-sec h3{margin:0;font-size:12px;font-weight:650;color:var(--ink);border-bottom:1px solid var(--line);padding-bottom:4px}
+.cmd-item{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:11.5px}
+.cmd-item:last-child{border-bottom:none}
+.cmd-code{font-family:ui-monospace,Consolas,monospace;color:var(--accent-ink);font-weight:650;background:var(--raised);padding:1px 6px;border-radius:4px;border:1px solid var(--line);white-space:nowrap;cursor:pointer}
+.cmd-code:hover{border-color:var(--accent);background:var(--accent-wash)}
+.cmd-desc{color:var(--ink-2);flex:1;line-height:1.35}
+.cmd-desc strong{color:var(--ink);font-weight:600}
+</style>
+</head>
+<body class="node-0">
+
+<header>
+  <div class="node-id-badge">
+    <span>TERMINAL DE NODO:</span>
+    <span class="addr" id="nodeIdentityText">Sin detectar</span>
+  </div>
+  <span class="conn-badge"><span id="dot"></span><span id="connStatus">Sin conexi&oacute;n USB</span></span>
+  <span class="conn-badge" id="activePayloadBadge">Modo: Contador (1 B)</span>
+  <span class="sp"></span>
+  <label class="lbl" title="Mantiene DTR/RTS en false al abrir el puerto para no reiniciar ni trabar la ESP32 (auto-detectado en CH340/CP210x)"><input type="checkbox" id="chkNoReset"> Modo ESP32 (sin DTR/RTS)</label>
+  <button class="pri" id="btnSerial" onclick="connectWebSerial()">🔌 Conectar USB (Web Serial)</button>
+  <button onclick="sendRaw('?')" data-lockable="1" title="Interrogar al nodo para detectar identidad">🔍 Detectar (?)</button>
+  <button onclick="exportRunsCSV()" title="Exporta corridas [TEST] fin + [STATS] en CSV">CSV Corridas (<span id="csvRunsCnt">0</span>)</button>
+</header>
+
+<div class="workspace">
+  <div class="main-col">
+
+    <!-- Barra exclusiva de Nodo C (0x3) para el observador del canal -->
+    <div id="nodeCObsBar">
+      <strong>Observador del canal (nodo C · 0x3)</strong>
+      <div class="row">
+        <button onclick="sendRaw('O')" data-lockable="1">📊 Resumen Canal (O)</button>
+        <button onclick="sendRaw('O 1')" data-lockable="1">📡 [OBS] ON (O 1)</button>
+        <button onclick="sendRaw('O 0')" data-lockable="1">🔇 [OBS] OFF (O 0)</button>
+      </div>
+    </div>
+
+    <!-- 1. PANEL DE ENVÍO Y PRUEBAS -->
+    <div class="box">
+      <div class="box-h">
+        <h2>Panel de Env&iacute;o, Pruebas y Arranque Coordinado (GO)</h2>
+        <span class="tag" id="whoamiHint">Contrato serie: interfaz_serie.md (115200 baud, 8N1)</span>
+      </div>
+
+      <div class="composer-grid">
+        <div class="sub-card">
+          <h3><span>1. Destino y Mensaje (Unicast / Broadcast)</span><span class="tag" id="fragCalcTag">Contador (1 B)</span></h3>
+          <div class="dst-btns">
+            <button class="dst-btn" id="dstBtn1" onclick="selectDst('1')" data-lockable="1">Nodo A (0x1)</button>
+            <button class="dst-btn active" id="dstBtn2" onclick="selectDst('2')" data-lockable="1">Nodo B (0x2)</button>
+            <button class="dst-btn" id="dstBtn3" onclick="selectDst('3')" data-lockable="1">Nodo C (0x3)</button>
+            <button class="dst-btn" id="dstBtnB" onclick="selectDst('B')" data-lockable="1">Broadcast (0xF)</button>
+          </div>
+          <div class="row">
+            <input type="text" id="msgTextInput" maxlength="96" placeholder="Texto a enviar (vacío = modo contador de 1 byte, máx 96 B)..." oninput="updateFragPreview()">
+          </div>
+          <div class="row" style="justify-content:space-between">
+            <button onclick="applyMessageOnly()" data-lockable="1">💾 Fijar (M)</button>
+            <button onclick="clearMessageMode()" data-lockable="1">🔢 Contador (C)</button>
+            <button class="pri" onclick="sendConfiguredMessage()" id="btnSendNow" data-lockable="1">📤 Enviar a 0x2</button>
+          </div>
+          <div class="row">
+            <button onclick="sendRaw('B')" data-lockable="1">📢 Broadcast (B)</button>
+            <button onclick="sendRaw('A')" data-lockable="1">⚡ R&aacute;faga (A)</button>
+            <button onclick="sendRaw('S')" data-lockable="1">📊 Stats (S)</button>
+            <button class="danger" onclick="resetNodeCounters()" data-lockable="1">🔄 Reset (R)</button>
+          </div>
+        </div>
+
+        <div class="sub-card">
+          <h3><span>2. Corrida T y Arranque Coordinado (P + G)</span><span class="tag" id="testStatusTag">En espera</span></h3>
+          <div class="row">
+            <label class="lbl">Destino:</label>
+            <select id="testDstSelect">
+              <option value="1">Nodo A (0x1)</option>
+              <option value="2" selected>Nodo B (0x2)</option>
+              <option value="3">Nodo C (0x3)</option>
+              <option value="B">Broadcast (0xF)</option>
+            </select>
+            <label class="lbl">N:</label>
+            <input type="number" id="testCountInput" value="5" min="1" max="500" style="width:72px">
+          </div>
+          <div class="row" style="justify-content:space-between">
+            <button onclick="startAutomatedTest(false)" data-lockable="1">▶ Iniciar Ya (T)</button>
+            <button onclick="startAutomatedTest(true)" data-lockable="1" title="Arma la prueba sin arrancarla: espera un broadcast GO">🎯 Armar (P)</button>
+            <button class="danger" onclick="sendRaw('X')" title="Aborta corrida T en curso o cancela corrida armada P">⏹ Abortar / Desarmar (X)</button>
+          </div>
+          <div class="row" style="border-top:1px dashed var(--line);padding-top:7px">
+            <label class="lbl">Emitir GO en (s):</label>
+            <input type="number" id="goSecInput" value="3" min="3" max="60" style="width:65px">
+            <button class="pri" onclick="emitGoCommand()" data-lockable="1" title="Emite broadcast APP_GO para arrancar todas las pruebas armadas a la vez">🚀 Emitir GO (G)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. CONTADORES LOCALES -->
+    <div class="box">
+      <div class="box-h">
+        <h2>Contadores Locales (<span id="statsNodeLabel">Este Nodo</span>)</h2>
+        <span class="tag">Actualizados con [STATS] y [APPSTATS]</span>
+      </div>
+      <div class="stats-strip">
+        <div class="stat-item"><span>Tramas TX</span><strong id="st_txF">0</strong></div>
+        <div class="stat-item"><span>Env&iacute;os OK</span><strong id="st_txOk">0</strong></div>
+        <div class="stat-item" id="si_ret"><span>Reintentos</span><strong id="st_ret">0</strong></div>
+        <div class="stat-item" id="si_fail"><span>Fallos TX</span><strong id="st_fail">0</strong></div>
+        <div class="stat-item"><span>Esperas NAV</span><strong id="st_def">0</strong></div>
+        <div class="stat-item"><span>Tramas RX</span><strong id="st_rxD">0</strong></div>
+        <div class="stat-item"><span>Duplicados RX</span><strong id="st_dup">0</strong></div>
+        <div class="stat-item" id="si_err"><span>Errores RX</span><strong id="st_err">0</strong></div>
+        <div class="stat-item"><span>Strings OK</span><strong id="st_mOk">0</strong></div>
+        <div class="stat-item" id="si_mDrop"><span>Descartados</span><strong id="st_mDrop">0</strong></div>
+      </div>
+    </div>
+
+    <!-- 3. HISTORIAL DE MENSAJES -->
+    <div class="box">
+      <div class="box-h">
+        <h2>Historial de Mensajes de Este Nodo</h2>
+        <div class="row">
+          <button class="seg active" onclick="setHistFilter('all')" id="flt_all">Todos</button>
+          <button class="seg" onclick="setHistFilter('tx')" id="flt_tx">📤 Enviados</button>
+          <button class="seg" onclick="setHistFilter('rx')" id="flt_rx">📥 Recibidos</button>
+          <button class="seg" onclick="clearLocalHistory()">Limpiar</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Hora</th>
+              <th>Direcci&oacute;n</th>
+              <th>Par</th>
+              <th>Tipo</th>
+              <th>Contenido</th>
+              <th>Tama&ntilde;o</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="nodeMsgHistoryBody">
+            <tr><td colspan="7" class="empty">A&uacute;n no hay mensajes en esta sesi&oacute;n.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 4. CONSOLA SERIE -->
+    <div class="box">
+      <div class="box-h">
+        <h2>Consola Serie y Comandos</h2>
+        <div class="row">
+          <span class="tag" id="lineCountTag">0 l&iacute;neas</span>
+          <label class="lbl"><input type="checkbox" id="hideDbg" checked> Ocultar [DEBUG]</label>
+          <label class="lbl"><input type="checkbox" id="autoScroll" checked> Auto-scroll</label>
+          <button class="seg" onclick="clearConsoleLog()">Limpiar</button>
+        </div>
+      </div>
+      <pre id="log"></pre>
+      <div class="row">
+        <input type="text" id="rawCmdInput" placeholder="Comando libre (M HOLA, B, 1, 2, 3, T 2 5, P 2 5, G 3, X, S, R, O, ?) y Enter..." onkeydown="handleRawKey(event)">
+        <button class="pri" onclick="sendRawFromInput()">Enviar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BARRA LATERAL DE AYUDA -->
+  <aside class="help-sidebar">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2 style="margin:0;font-size:13.5px;font-weight:650">Comandos del firmware</h2>
+      <span class="tag">Clic para usar</span>
+    </div>
+
+    <div class="help-sec">
+      <h3>1. Env&iacute;o de Mensajes</h3>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('B', true)">B</span><span class="cmd-desc"><strong>Broadcast (0xF):</strong> 3 copias sin ACK.</span></div>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('1', true)">1 / 2 / 3</span><span class="cmd-desc"><strong>Unicast:</strong> CSMA/CA con ACK y hasta 5 reintentos.</span></div>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('A', true)">A</span><span class="cmd-desc"><strong>R&aacute;faga:</strong> broadcast + unicast a los otros 2 nodos.</span></div>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('M Hola fondo norte', false)">M &lt;texto&gt;</span><span class="cmd-desc"><strong>String:</strong> hasta 96 B (fragmentos de 6 B).</span></div>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('C', true)">C</span><span class="cmd-desc"><strong>Modo Contador:</strong> vuelve a 1 byte incremental.</span></div>
+    </div>
+
+    <div class="help-sec">
+      <h3>2. Pruebas y Arranque GO</h3>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('T 2 10', false)">T &lt;d&gt; &lt;n&gt;</span><span class="cmd-desc"><strong>Prueba inmediata:</strong> n mensajes a d (1/2/3/B).</span></div>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('P 2 5', false)">P &lt;d&gt; &lt;n&gt;</span><span class="cmd-desc"><strong>Armar prueba:</strong> queda lista esperando un GO.</span></div>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('G 3', true)">G [s]</span><span class="cmd-desc"><strong>Emitir GO:</strong> arranca todas las pruebas armadas en s seg (3–60).</span></div>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('X', true)">X</span><span class="cmd-desc"><strong>Abortar / Desarmar:</strong> frena T o cancela P.</span></div>
+    </div>
+
+    <div class="help-sec">
+      <h3>3. Estad&iacute;sticas y Observador (C)</h3>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('S', true)">S</span><span class="cmd-desc">Imprime [STATS] y [APPSTATS].</span></div>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('R', true)">R</span><span class="cmd-desc">Resetea contadores (y observador en C).</span></div>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('O', true)">O</span><span class="cmd-desc"><strong>Solo C:</strong> imprime [CHAN], [CHAN-ERR] y [LINK].</span></div>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('O 0', true)">O 0 / O 1</span><span class="cmd-desc"><strong>Solo C:</strong> apaga / prende l&iacute;neas [OBS] por evento.</span></div>
+      <div class="cmd-item"><span class="cmd-code" onclick="fillOrRun('?', true)">?</span><span class="cmd-desc">Muestra men&uacute; y detecta la identidad del nodo.</span></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+let myNodeAddr = 0, selectedDst = '2', currentCustomMsg = '', histFilter = 'all';
+let msgHistory = [], cmdHistory = [], cmdHistIdx = -1, pendingTx = null;
+let testRunning = false, pendingCsvRun = null, completedRuns = [];
+let serialPort = null, serialReader = null, serialWriter = null;
+let readableStreamClosed = null, writableStreamClosed = null;
+let rxLineBuffer = '', logCount = 0;
+let lastPort = null, identityConfirmed = false;   // puerto de esta pestaña; identidad leída del nodo (no de ?nodo=)
+const STAT_IDS = ['st_txF','st_txOk','st_ret','st_fail','st_def','st_rxD','st_dup','st_err','st_mOk','st_mDrop'];
+
+function escHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function nodeLabel(addr) {
+  const s = String(addr || '').toUpperCase();
+  if (s === '1') return 'Nodo A (0x1)';
+  if (s === '2') return 'Nodo B (0x2)';
+  if (s === '3') return 'Nodo C (0x3 · ESP32)';
+  if (s === '15' || s === 'F' || s === 'B') return 'Broadcast (0xF)';
+  return 'Nodo 0x' + s;
+}
+
+function setButtonsLocked(locked) {
+  testRunning = locked;
+  document.querySelectorAll('[data-lockable="1"]').forEach(b => { b.disabled = locked; });
+}
+
+function setDetectedNodeIdentity(addr) {
+  if (addr < 1 || addr > 3 || addr === myNodeAddr) return;
+  if (myNodeAddr && identityConfirmed) {
+    appendConsoleLine(`[SISTEMA] Esta pestaña ahora habla con el nodo 0x${addr} (antes 0x${myNodeAddr}). Se limpian contadores e historial.`);
+    resetLocalView();
+  }
+  myNodeAddr = addr;
+  document.body.className = 'node-' + addr;
+  const names = {1:'NODO A (0x1 · Arduino Uno)', 2:'NODO B (0x2 · Arduino Uno)', 3:'NODO C (0x3 · ESP32)'};
+  document.getElementById('nodeIdentityText').textContent = names[addr];
+  document.getElementById('statsNodeLabel').textContent = names[addr];
+  document.title = 'Terminal ' + names[addr] + ' · IREthernet';
+  document.getElementById('nodeCObsBar').style.display = (addr === 3) ? 'flex' : 'none';
+
+  ['1','2','3'].forEach(d => {
+    const btn = document.getElementById('dstBtn' + d);
+    btn.textContent = (+d === addr) ? `0x${d} (Loopback)` : (d==='1'?'Nodo A (0x1)':(d==='2'?'Nodo B (0x2)':'Nodo C (0x3)'));
+  });
+  if (+selectedDst === addr) selectDst(addr === 1 ? '2' : '1');
+  const testSel = document.getElementById('testDstSelect');
+  if (+testSel.value === addr) testSel.value = (addr === 1) ? '2' : '1';
+}
+
+function selectDst(d) {
+  selectedDst = d;
+  ['1','2','3','B'].forEach(k => document.getElementById('dstBtn' + k).classList.toggle('active', k === d));
+  document.getElementById('btnSendNow').textContent = '📤 Enviar a ' + (d === 'B' ? 'Broadcast (0xF)' : '0x' + d);
+}
+
+function updateFragPreview() {
+  const len = document.getElementById('msgTextInput').value.length;
+  const tag = document.getElementById('fragCalcTag');
+  tag.textContent = len === 0 ? 'Contador (1 B)' : `${len}/96 B · ${Math.ceil(len / 6)} frag(s)`;
+}
+
+async function closeSerialSafely() {
+  try {
+    if (serialReader) { await serialReader.cancel(); serialReader = null; }
+    if (readableStreamClosed) { await readableStreamClosed.catch(() => {}); readableStreamClosed = null; }
+    if (serialWriter) { await serialWriter.close(); serialWriter = null; }
+    if (writableStreamClosed) { await writableStreamClosed.catch(() => {}); writableStreamClosed = null; }
+    if (serialPort) { await serialPort.close(); serialPort = null; }
+  } catch (e) {
+    serialReader = null; serialWriter = null; serialPort = null;
+  }
+}
+
+async function openSerialPortInstance(port, labelSuffix) {
+  if (serialPort) await closeSerialSafely();
+  // Si otra pestaña ya tiene abierta esta placa, open() falla y no toca DTR/RTS.
+  try { await port.open({ baudRate: 115200 }); }
+  catch (e) { serialPort = null; throw e; }
+  serialPort = port; lastPort = port; rxLineBuffer = '';
+
+  // interfaz_serie.md §1: en ESP32 (CH340=0x1A86 / CP210x=0x10C4) bajar DTR y RTS para no reiniciar ni trabar en descarga
+  const info = (port.getInfo && port.getInfo()) || {};
+  const isEsp32Usb = document.getElementById('chkNoReset').checked ||
+                     info.usbVendorId === 0x1A86 || info.usbVendorId === 0x10C4;
+  if (isEsp32Usb && port.setSignals) {
+    try {
+      await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+      appendConsoleLine('[SISTEMA] Señales DTR/RTS en false (modo ESP32 sin reinicio).');
+    } catch (e) {}
+  }
+
+  document.getElementById('dot').className = 'on';
+  document.getElementById('connStatus').textContent = 'USB 115200' + (labelSuffix ? ' · ' + labelSuffix : '');
+  document.getElementById('btnSerial').textContent = '🔌 Cambiar Puerto USB';
+
+  const td = new TextDecoderStream();
+  readableStreamClosed = serialPort.readable.pipeTo(td.writable);
+  serialReader = td.readable.getReader();
+
+  const te = new TextEncoderStream();
+  writableStreamClosed = te.readable.pipeTo(serialPort.writable);
+  serialWriter = te.writable.getWriter();
+
+  // Uno reinicia por DTR (~1.8 s de bootloader); ESP32 responde enseguida con '?'
+  const initDelay = isEsp32Usb ? 350 : 1800;
+  setTimeout(() => { sendRaw('?'); setTimeout(() => sendRaw('S'), 300); }, initDelay);
+  readSerialLoop();
+}
+
+async function connectWebSerial() {
+  if (!('serial' in navigator)) {
+    const msg = 'Web Serial API requiere Google Chrome o Microsoft Edge en http://localhost o HTTPS. Ejecutá docs/abrir_terminales.bat en Windows.';
+    alert(msg);
+    appendConsoleLine('[SISTEMA] ' + msg);
+    return;
+  }
+  try {
+    const chosen = await navigator.serial.requestPort();
+    await openSerialPortInstance(chosen, '');
+  } catch (err) {
+    appendConsoleLine('[SISTEMA] No se abrió el puerto serie: ' + err.message);
+  }
+}
+
+async function readSerialLoop() {
+  try {
+    while (true) {
+      const { value, done } = await serialReader.read();
+      if (done) break;
+      if (value) {
+        rxLineBuffer += value;
+        let idx;
+        while ((idx = rxLineBuffer.indexOf('\n')) >= 0) {
+          const line = rxLineBuffer.slice(0, idx).replace(/\r/g, '');
+          rxLineBuffer = rxLineBuffer.slice(idx + 1);
+          processIncomingNodeLine(line);
+        }
+      }
+    }
+  } catch (err) {
+    markDisconnected();
+  }
+}
+function markDisconnected() {
+  document.getElementById('dot').className = 'lost';
+  document.getElementById('connStatus').textContent = 'USB desconectado';
+  setButtonsLocked(false);
+}
+
+async function sendRaw(cmd) {
+  const clean = cmd.trim();
+  if (!clean) return;
+  appendConsoleLine('> ' + clean);
+  if (serialWriter) {
+    await serialWriter.write(clean + '\n');
+  } else {
+    appendConsoleLine('[SISTEMA] Conectá primero un nodo por USB (botón «Conectar USB» arriba).');
+  }
+}
+
+function processIncomingNodeLine(line) {
+  if (!line && line !== '') return;
+  appendConsoleLine(line);
+
+  // 1. Autodetección de identidad (interfaz_serie.md §1)
+  // Solo líneas propias del nodo: banner/menú, [IRETH] Iniciado y [STATS]. No sirve
+  // buscar "Nodo 0x" suelto: "[MENSAJE REENSAMBLADO] De nodo 0x1" lo contiene.
+  const mId = line.match(/^\s*(?:=+\s*)?IREthernet\s+(?:—\s+)?Nodo\s+0x([123])\b/) ||
+              line.match(/^\[(?:IRETH\] Iniciado\.|STATS\]) addr=0x([123])\b/);
+  if (mId) { setDetectedNodeIdentity(parseInt(mId[1], 16)); identityConfirmed = true; }
+
+  // 2. Mensaje activo
+  let mSet = line.match(/\[APP\]\s+Mensaje seteado:\s+"(.*)"\s+\((\d+)\s+bytes\)/);
+  if (mSet) {
+    currentCustomMsg = mSet[1];
+    document.getElementById('activePayloadBadge').textContent = `String: "${currentCustomMsg}" (${mSet[2]} B)`;
+  }
+  if (line.includes('Mensaje borrado. Modo contador activado') || line.includes('[Mensaje activo]: ninguno')) {
+    currentCustomMsg = '';
+    document.getElementById('activePayloadBadge').textContent = 'Modo: Contador (1 B)';
+  }
+  let mMenuMsg = line.match(/\[Mensaje activo\]:\s+"(.*)"/);
+  if (mMenuMsg) {
+    currentCustomMsg = mMenuMsg[1];
+    document.getElementById('activePayloadBadge').textContent = `String: "${currentCustomMsg}" (${currentCustomMsg.length} B)`;
+  }
+
+  // 3. TX String
+  let mTxStr = line.match(/\[APP-TX\]\s+Iniciando envío de string\s+\((\d+)\s+bytes,\s+msg=(\d+)\)\s+a\s+dst=0x([0-9A-Fa-f])/);
+  if (mTxStr) pendingTx = { kind:'String Frag.', bytes:+mTxStr[1], dst:mTxStr[3].toUpperCase(), text:currentCustomMsg||'(String)', frags:Math.ceil(+mTxStr[1]/6) };
+  if (line.includes('[APP-TX] ✅ String completo enviado') && pendingTx) {
+    addNodeHistory('tx', '→ '+nodeLabel(pendingTx.dst), pendingTx.kind, `"${pendingTx.text}"`, `${pendingTx.bytes} B (${pendingTx.frags} f)`, pendingTx.dst==='F'?'Broadcast (3/3)':'Confirmado ACK', true);
+    pendingTx = null;
+  }
+  if (line.includes('[APP-TX] !! Falló envío en fragmento') && pendingTx) {
+    addNodeHistory('tx', '→ '+nodeLabel(pendingTx.dst), pendingTx.kind, `"${pendingTx.text}"`, `${pendingTx.bytes} B`, 'Falló (Sin ACK)', false);
+    pendingTx = null;
+  }
+
+  // 4. TX Contador
+  let mTxCnt = line.match(/\[APP\]\s+TX\s+→\s+dst=0x([0-9A-Fa-f])\s+contador=(\d+)/);
+  if (mTxCnt) pendingTx = { kind:'Contador', bytes:1, dst:mTxCnt[1].toUpperCase(), text:'Contador #'+mTxCnt[2], frags:1 };
+  if (line.includes('[IRETH] ACK recibido. TX exitoso') && pendingTx && pendingTx.kind==='Contador') {
+    addNodeHistory('tx', '→ '+nodeLabel(pendingTx.dst), 'Contador', pendingTx.text, '1 B', 'Confirmado ACK', true);
+    pendingTx = null;
+  }
+  if (line.includes('[IRETH] Broadcast enviado') && pendingTx && pendingTx.kind==='Contador') {
+    addNodeHistory('tx', '→ Broadcast (0xF)', 'Contador', pendingTx.text, '1 B (3 cop.)', 'Broadcast OK', true);
+    pendingTx = null;
+  }
+  if (line.includes('[APP] !! TX fallida') && pendingTx) {
+    addNodeHistory('tx', '→ '+nodeLabel(pendingTx.dst), pendingTx.kind, pendingTx.text, '1 B', 'Falló (Max Retry)', false);
+    pendingTx = null;
+  }
+
+  // 5. RX String / Contador / Descartado
+  let mRxH = line.match(/\[MENSAJE REENSAMBLADO\]\s+De nodo 0x([0-9A-Fa-f])\s+\((\d+)\s+bytes,\s+msg=(\d+)\)/);
+  if (mRxH) window._lastRxMeta = { src:mRxH[1].toUpperCase(), bytes:+mRxH[2] };
+  let mRxA = line.match(/^\s*ASCII:\s+"(.*)"$/);
+  if (mRxA && window._lastRxMeta) {
+    const meta = window._lastRxMeta;
+    addNodeHistory('rx', '← De '+nodeLabel(meta.src), 'String Frag.', `"${mRxA[1]}"`, `${meta.bytes} B (${Math.ceil(meta.bytes/6)} f)`, 'Recibido Íntegro', true);
+    window._lastRxMeta = null;
+  }
+  let mRxF = line.match(/\[APP\]\s+RX\s+←\s+src=0x([0-9A-Fa-f])/);
+  if (mRxF) window._lastSimpleSrc = mRxF[1].toUpperCase();
+  let mRxS = line.match(/\[Dato simple\]\s+Contador:\s+(\d+)/);
+  if (mRxS) addNodeHistory('rx', '← De '+nodeLabel(window._lastSimpleSrc||'?'), 'Contador', 'Contador #'+mRxS[1], '1 B', 'Recibido OK', true);
+  let mDrop = line.match(/\[APP\]\s+⚠️\s+Mensaje incompleto de 0x([0-9A-Fa-f])\s+descartado\s+\((.*)\)\.\s+Tenía\s+(\d+)\s+bytes:\s+"(.*)"/);
+  if (mDrop) addNodeHistory('rx', '← De '+nodeLabel(mDrop[1].toUpperCase()), 'Incompleto', `"${mDrop[4]}"`, `${mDrop[3]} B`, 'Descartado ('+mDrop[2]+')', false);
+
+  // 6. Estado [TEST] y [GO] (interfaz_serie.md §3)
+  const stTag = document.getElementById('testStatusTag');
+  if (line.startsWith('[TEST] armada')) {
+    const mA = line.match(/dst=0x([0-9A-Fa-f])\s+n=(\d+)/);
+    stTag.textContent = mA ? `Armada: ${mA[2]} a 0x${mA[1]} (esperando GO)` : 'Corrida armada (esperando GO)';
+    stTag.style.color = 'var(--accent-ink)';
+  } else if (line.startsWith('[TEST] corrida armada cancelada')) {
+    stTag.textContent = 'Armada cancelada';
+    stTag.style.color = '';
+  } else if (line.startsWith('[TEST] inicio')) {
+    setButtonsLocked(true);
+    const mI = line.match(/bytes\/msg=(\d+)/);
+    window._curTestBytes = mI ? +mI[1] : 1;
+    stTag.textContent = line.includes('t_go_ms=') ? 'Corrida GO en ejecución...' : 'Corrida T en ejecución...';
+    stTag.style.color = 'var(--accent-ink)';
+  } else if (line.startsWith('[TEST] fin')) {
+    setButtonsLocked(false);
+    const mF = line.match(/dst=0x([0-9A-Fa-f])\s+enviados=(\d+)\s+ok=(\d+)\s+ms=(\d+)\s+goodput_Bps=([\d.]+)/);
+    if (mF) {
+      stTag.textContent = `Fin: ${mF[3]}/${mF[2]} OK en ${(mF[4]/1000).toFixed(1)}s (${mF[5]} B/s)`;
+      stTag.style.color = 'var(--ok-ink)';
+      pendingCsvRun = {
+        fecha: new Date().toISOString().slice(0, 10),
+        hora: new Date().toTimeString().slice(0, 8),
+        emisor: myNodeAddr ? ('0x' + myNodeAddr) : '?',
+        receptor: '0x' + mF[1].toUpperCase(),
+        modo: currentCustomMsg ? 'string' : 'contador',
+        bytes_msg: window._curTestBytes || (currentCustomMsg ? currentCustomMsg.length : 1),
+        n: +mF[2], ok: +mF[3], ms: +mF[4], goodput_Bps: mF[5]
+      };
+    }
+  } else if (line.startsWith('[TEST] abortado')) {
+    setButtonsLocked(false);
+    stTag.textContent = 'Corrida abortada';
+    stTag.style.color = 'var(--crit-ink)';
+  } else if (line.startsWith('[GO] origen=')) {
+    const mG = line.match(/origen=0x([0-9A-Fa-f])\s+copia=(\d+).*inicio_en_ms=(\d+)\s+corrida=(\w+)/);
+    if (mG && mG[4] === 'armada') {
+      stTag.textContent = `GO de 0x${mG[1]} (c=${mG[2]}) · arranca en ${(mG[3]/1000).toFixed(1)}s`;
+      stTag.style.color = 'var(--ok-ink)';
+    }
+  }
+
+  // 7. Contadores [STATS] y [APPSTATS]
+  if (line.startsWith('[STATS]')) {
+    const g = k => { const r = line.match(new RegExp(k + '=(\\d+)')); return r ? +r[1] : null; };
+    const s = (id, k) => { const v = g(k); if (v !== null) document.getElementById(id).textContent = v; };
+    s('st_txF','txFrames'); s('st_txOk','txOk'); s('st_ret','txRetries'); s('st_fail','txFail');
+    s('st_def','deferrals'); s('st_rxD','rxData'); s('st_dup','rxDup'); s('st_err','rxErrors');
+    markStats();
+    if (pendingCsvRun) {
+      pendingCsvRun.txFrames = g('txFrames') ?? 0;
+      pendingCsvRun.txRetries = g('txRetries') ?? 0;
+      pendingCsvRun.txFail = g('txFail') ?? 0;
+      pendingCsvRun.deferrals = g('deferrals') ?? 0;
+      pendingCsvRun.rxData = g('rxData') ?? 0;
+      pendingCsvRun.rxDup = g('rxDup') ?? 0;
+      pendingCsvRun.rxErrors = g('rxErrors') ?? 0;
+    }
+  }
+  if (line.startsWith('[APPSTATS]')) {
+    const g = k => { const r = line.match(new RegExp(k + '=(\\d+)')); return r ? +r[1] : null; };
+    const mOk = g('msgsOk'), mDrop = g('msgsDropped');
+    if (mOk !== null) document.getElementById('st_mOk').textContent = mOk;
+    if (mDrop !== null) document.getElementById('st_mDrop').textContent = mDrop;
+    markStats();
+    if (pendingCsvRun) {
+      pendingCsvRun.msgsOk = mOk ?? 0;
+      pendingCsvRun.msgsDropped = mDrop ?? 0;
+      completedRuns.push(pendingCsvRun);
+      pendingCsvRun = null;
+      document.getElementById('csvRunsCnt').textContent = completedRuns.length;
+    }
+  }
+}
+
+function markStats() {
+  const v = id => +document.getElementById(id).textContent || 0;
+  document.getElementById('si_ret').classList.toggle('is-warn', v('st_ret') > 0);
+  document.getElementById('si_fail').classList.toggle('is-err', v('st_fail') > 0);
+  document.getElementById('si_err').classList.toggle('is-err', v('st_err') > 0);
+  document.getElementById('si_mDrop').classList.toggle('is-err', v('st_mDrop') > 0);
+}
+function resetLocalView() {
+  STAT_IDS.forEach(id => document.getElementById(id).textContent = '0');
+  markStats(); msgHistory = []; renderNodeHistory(); pendingTx = null; pendingCsvRun = null;
+}
+
+function addNodeHistory(dir, peer, type, text, size, status, ok) {
+  msgHistory.unshift({ time: new Date().toTimeString().slice(0, 8), dir, peer, type, text, size, status, ok });
+  if (msgHistory.length > 60) msgHistory.pop();
+  renderNodeHistory();
+}
+function setHistFilter(f) {
+  histFilter = f;
+  ['all','tx','rx'].forEach(k => document.getElementById('flt_' + k).classList.toggle('active', k === f));
+  renderNodeHistory();
+}
+function clearLocalHistory() { msgHistory = []; renderNodeHistory(); }
+function renderNodeHistory() {
+  const tbody = document.getElementById('nodeMsgHistoryBody');
+  const list = msgHistory.filter(m => histFilter === 'all' || m.dir === histFilter);
+  if (list.length === 0) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Sin mensajes para este filtro.</td></tr>'; return; }
+  tbody.innerHTML = list.map(m => `<tr${m.ok ? '' : ' class="row-err"'}>
+    <td>${escHtml(m.time)}</td>
+    <td>${m.dir==='tx'?'<span class="pill tx">Enviado</span>':'<span class="pill">Recibido</span>'}</td>
+    <td><strong>${escHtml(m.peer)}</strong></td>
+    <td>${escHtml(m.type)}</td>
+    <td class="mono">${escHtml(m.text)}</td>
+    <td>${escHtml(m.size)}</td>
+    <td><span class="pill ${m.ok?'ok':'err'}">${escHtml(m.status)}</span></td>
+  </tr>`).join('');
+}
+
+async function applyMessageOnly() { const t = document.getElementById('msgTextInput').value.trim(); await sendRaw(t ? 'M ' + t : 'C'); }
+async function clearMessageMode() { document.getElementById('msgTextInput').value = ''; updateFragPreview(); await sendRaw('C'); }
+async function sendConfiguredMessage() {
+  const t = document.getElementById('msgTextInput').value.trim();
+  if (t && t !== currentCustomMsg) { await sendRaw('M ' + t); setTimeout(() => sendRaw(selectedDst), 250); }
+  else if (!t && currentCustomMsg !== '') { await sendRaw('C'); setTimeout(() => sendRaw(selectedDst), 250); }
+  else await sendRaw(selectedDst);
+}
+async function startAutomatedTest(armOnly) {
+  const dst = document.getElementById('testDstSelect').value;
+  const n = Math.max(1, parseInt(document.getElementById('testCountInput').value || '5', 10));
+  const verb = armOnly ? 'P' : 'T';
+  const t = document.getElementById('msgTextInput').value.trim();
+  if (t && t !== currentCustomMsg) { await sendRaw('M ' + t); setTimeout(() => sendRaw(`${verb} ${dst} ${n}`), 250); }
+  else await sendRaw(`${verb} ${dst} ${n}`);
+}
+async function emitGoCommand() {
+  const sec = Math.min(60, Math.max(3, parseInt(document.getElementById('goSecInput').value || '3', 10)));
+  await sendRaw('G ' + sec);
+}
+async function resetNodeCounters() {
+  STAT_IDS.forEach(id => document.getElementById(id).textContent = '0');
+  markStats();
+  await sendRaw('R');
+}
+function fillOrRun(cmd, run) { const i = document.getElementById('rawCmdInput'); i.value = cmd; i.focus(); if (run) sendRawFromInput(); }
+function handleRawKey(e) {
+  if (e.key === 'Enter') sendRawFromInput();
+  else if (e.key === 'ArrowUp') { if (cmdHistory.length && cmdHistIdx < cmdHistory.length - 1) e.target.value = cmdHistory[++cmdHistIdx]; e.preventDefault(); }
+  else if (e.key === 'ArrowDown') { e.target.value = cmdHistIdx > 0 ? cmdHistory[--cmdHistIdx] : (cmdHistIdx = -1, ''); e.preventDefault(); }
+}
+function sendRawFromInput() { const i = document.getElementById('rawCmdInput'); const v = i.value.trim(); if (!v) return; cmdHistory.unshift(v); cmdHistIdx = -1; i.value = ''; sendRaw(v); }
+
+function appendConsoleLine(text) {
+  if (document.getElementById('hideDbg').checked && (text.startsWith('[DEBUG RX]') || text.startsWith('[DEBUG TX]'))) return;
+  const logEl = document.getElementById('log'), d = document.createElement('div'), t = document.createElement('span'), x = document.createElement('span');
+  t.className = 't'; t.textContent = (performance.now() / 1000).toFixed(2) + 's';
+  const c = logClass(text);
+  x.className = 'l-' + c; if (c === 'err') d.className = 'e';
+  x.textContent = text;
+  d.append(t, x); logEl.appendChild(d); logCount++;
+  while (logEl.childElementCount > 1500) logEl.firstChild.remove();
+  document.getElementById('lineCountTag').textContent = logCount + ' líneas';
+  if (document.getElementById('autoScroll').checked) logEl.scrollTop = logEl.scrollHeight;
+}
+function logClass(s) {
+  if (s.startsWith('> ')) return 'cmd';
+  if (s.startsWith('[SISTEMA]')) return 'sys';
+  if (/!!|⚠|ERROR|[Ff]allid|incompleto|^\[OBS\] (ERR|PERDIDOS)|líneas perdidas|[Bb]rownout/.test(s)) return 'err';
+  if (/Sin ACK|Reintento|nota=retx|nota=ack_sin_data|Backoff tras fallo/.test(s)) return 'warn';
+  if (s.startsWith('[OBS]') || s.startsWith('[CHAN') || s.startsWith('[LINK]')) return 'obs';
+  if (s.startsWith('[TEST]') || s.startsWith('[GO]')) return 'test';
+  if (s.startsWith('[IRETH]') || s.startsWith('[DEBUG')) return 'ir';
+  return 'app';
+}
+function clearConsoleLog() { document.getElementById('log').textContent = ''; logCount = 0; document.getElementById('lineCountTag').textContent = '0 líneas'; }
+
+function exportRunsCSV() {
+  if (completedRuns.length === 0) { alert('Todavía no finalizó ninguna corrida [TEST] fin en esta sesión.'); return; }
+  const hdr = 'fecha,hora,emisor,receptor,modo,bytes_msg,n,ok,ms,goodput_Bps,txFrames,txRetries,txFail,deferrals,rxData,rxDup,rxErrors,msgsOk,msgsDropped\n';
+  const rows = completedRuns.map(r => `${r.fecha},${r.hora},${r.emisor},${r.receptor},${r.modo},${r.bytes_msg},${r.n},${r.ok},${r.ms},${r.goodput_Bps},${r.txFrames||0},${r.txRetries||0},${r.txFail||0},${r.deferrals||0},${r.rxData||0},${r.rxDup||0},${r.rxErrors||0},${r.msgsOk||0},${r.msgsDropped||0}`).join('\n');
+  const blob = new Blob([hdr + rows + '\n'], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `corridas_nodo_${myNodeAddr||'X'}_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+// Abre el primer puerto ya autorizado que esté libre. Con varias pestañas (abrir_terminales.bat)
+// cada una se queda con una placa distinta: las que ya están abiertas en otra pestaña fallan al
+// abrir. Qué nodo es lo dice el propio nodo (banner / respuesta a '?'), no el orden ni el COM.
+async function autoOpenGranted() {
+  if (serialWriter || !('serial' in navigator)) return false;
+  const ports = await navigator.serial.getPorts();
+  const order = lastPort && ports.includes(lastPort) ? [lastPort, ...ports.filter(p => p !== lastPort)] : ports;
+  for (const p of order) {
+    try { await openSerialPortInstance(p, 'automático'); return true; } catch (e) { /* ocupado en otra pestaña */ }
+  }
+  return false;
+}
+
+window.addEventListener('DOMContentLoaded', async () => {
+  const params = new URLSearchParams(location.search);
+  const nParam = parseInt(params.get('nodo') || params.get('node') || '0', 10);
+  const comParam = params.get('com') || '';
+  if (nParam >= 1 && nParam <= 3) setDetectedNodeIdentity(nParam);
+  if (comParam) appendConsoleLine(`[SISTEMA] El lanzador vio una placa en ${comParam}. Si esta pestaña no se conecta sola, usá «Conectar USB» y elegí un puerto libre; la identidad la informa el nodo.`);
+  if (!('serial' in navigator)) return;
+  navigator.serial.addEventListener('connect', async (e) => {
+    // Reconectar solo la placa que tenía esta pestaña; una pestaña que nunca tuvo puerto puede tomar una nueva.
+    if (serialWriter || !e.target) return;
+    if (lastPort && e.target !== lastPort) return;
+    await new Promise(r => setTimeout(r, 300 + Math.random() * 400));
+    if (serialWriter) return;
+    try { await openSerialPortInstance(e.target, 'reconectado'); } catch (err) { /* la tomó otra pestaña */ }
+  });
+  navigator.serial.addEventListener('disconnect', async (e) => {
+    if (serialPort && e.target === serialPort) { await closeSerialSafely(); markDisconnected(); }
+  });
+  try {
+    // pequeño desfasaje para que las pestañas que abre el lanzador no compitan todas a la vez
+    await new Promise(r => setTimeout(r, Math.random() * 500));
+    if (!(await autoOpenGranted()) && comParam)
+      document.getElementById('connStatus').textContent = `Placa en ${comParam}: tocá «Conectar USB»`;
+  } catch (err) {}
+});
+</script>
+</body>
+</html>

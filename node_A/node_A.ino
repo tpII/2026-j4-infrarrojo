@@ -22,7 +22,15 @@
  *   1           → enviar frame a nodo 0x1 (loopback, para test)
  *   A           → enviar ráfaga: broadcast + unicast a 0x2 y 0x3
  *                 (fuerza colisiones si los otros nodos también transmiten)
+ *   M <txt> / C → cargar un string / volver al modo contador
+ *   T <d> <n>   → prueba: n mensajes a d (1/2/3/B); X aborta
+ *   P <d> <n>   → armar la prueba sin arrancar: arranca con un GO
+ *   G [s]       → emitir GO: las pruebas armadas de todos los nodos arrancan en s segundos
+ *   X           → desarmar la prueba armada
+ *   S / R       → mostrar / poner en cero los contadores
  *   ?           → mostrar menú
+ *
+ * El formato de todo lo que se imprime está en docs/interfaz_serie.md.
  *
  * Proyecto: TdP2 2026 — IREthernet
  */
@@ -73,6 +81,11 @@
 #define APP_DATA       0x03  ///< datos genéricos (payload[1] = contador)
 #define APP_FRAG_CONT  0x40  ///< fragmento de string (continúa)
 #define APP_FRAG_END   0x41  ///< último fragmento de string (fin)
+#define APP_GO         0x52  ///< arranque coordinado (broadcast): payload[1] = segundos hasta el inicio
+
+// El inicio tiene que caer después de la última copia del GO (~2,1 s después de la primera)
+#define GO_MIN_S       3
+#define GO_MAX_S       60
 
 // Fragmentos: payload[0] = CONT/END, payload[1] = (MSG_ID << 4) | FRAG_IDX,
 // payload[2..7] = hasta 6 bytes de texto. FRAG_IDX de 4 bits → máx 16 fragmentos.
@@ -110,6 +123,14 @@ static uint16_t appMsgsOk      = 0;  ///< mensajes fragmentados reensamblados co
 static uint16_t appMsgsDropped = 0;  ///< mensajes incompletos descartados
 static uint16_t appDataRx      = 0;  ///< mensajes simples (contador) recibidos
 
+// Corrida armada con 'P': arranca cuando llega (o se emite) un GO
+static bool          runArmed   = false;
+static uint8_t       runDst     = 0;
+static uint16_t      runN       = 0;
+static bool          runPending = false;  ///< GO recibido: inicio programado en runStartMs
+static unsigned long runStartMs = 0;
+static unsigned long goRefMs    = 0;      ///< referencia común de tiempo del último GO
+
 // Buffer de lectura por Serial
 static String  serialLineBuf = "";
 
@@ -127,6 +148,8 @@ void printMenu() {
     Serial.println(F("  M <txt> → setear mensaje (ej: M HOLA MUNDO)"));
     Serial.println(F("  C       → borrar mensaje (vuelve a contador)"));
     Serial.println(F("  T <d> <n> → prueba: n mensajes a d (1/2/3/B), X aborta"));
+    Serial.println(F("  P <d> <n> → armar prueba (arranca con un GO), X desarma"));
+    Serial.println(F("  G [s]   → GO: arranque coordinado en s seg (3-60, def 3)"));
     Serial.println(F("  S       → estadísticas"));
     Serial.println(F("  R       → resetear estadísticas"));
     Serial.println(F("  ?       → este menú"));
@@ -415,6 +438,8 @@ void handleFrame(const IRFrame& frame) {
         Serial.print(F("   [Dato simple] Contador: "));
         if (frame.len > 1) Serial.println(frame.payload[1]);
         else Serial.println(F("N/A"));
+    } else if (type == APP_GO && frame.dst == IRETH_ADDR_BROADCAST) {
+        handleGo(frame);
     }
 }
 
@@ -437,11 +462,58 @@ void resetAppStats() {
     appMsgsOk = appMsgsDropped = appDataRx = 0;
 }
 
+// ============================================================
+// Arranque coordinado (GO)
+// ============================================================
+
+/**
+ * Registra la referencia de tiempo de un GO y, si hay una corrida armada, programa su
+ * inicio a s segundos de esa referencia. Emisor y receptores calculan la misma
+ * referencia (fin de la primera copia del broadcast), así que arrancan juntos.
+ */
+void scheduleGo(unsigned long ref, uint8_t s, uint8_t src, uint8_t copy) {
+    goRefMs = ref;
+    Serial.print(F("[GO] origen=0x"));
+    Serial.print(src, HEX);
+    Serial.print(F(" copia="));
+    Serial.print(copy);
+    Serial.print(F(" ref_ms="));
+    Serial.print(ref);
+    Serial.print(F(" inicio_en_ms="));
+    Serial.print((long)(ref + s * 1000UL - millis()));
+    if (runArmed) {
+        runStartMs = ref + s * 1000UL;
+        runPending = true;
+        Serial.println(F(" corrida=armada"));
+    } else {
+        Serial.println(F(" corrida=ninguna"));
+    }
+}
+
+void handleGo(const IRFrame& frame) {
+    uint8_t s = (frame.len > 1) ? frame.payload[1] : GO_MIN_S;
+    scheduleGo(IREthernet.bcastRefMs(frame), s, frame.src, IRETH_FLAG_COPY(frame.flags));
+}
+
+/** Emite el GO (una trama broadcast, con sus copias) y programa la corrida propia. */
+void sendGo(uint8_t s) {
+    uint8_t payload[2] = { APP_GO, s };
+    Serial.print(F("[GO] Emitiendo GO, inicio en "));
+    Serial.print(s);
+    Serial.println(F(" s"));
+    if (IREthernet.send(IRETH_ADDR_BROADCAST, payload, 2)) {
+        scheduleGo(IREthernet.lastBcastRefMs, s, MY_ADDR, 0);
+    } else {
+        Serial.println(F("[GO] !! No se pudo emitir (canal ocupado)"));
+    }
+}
+
 /**
  * Prueba automática: envía n mensajes (string custom o contador) a dst y resume
  * entregas, tiempo y goodput. Entre mensajes sigue atendiendo la recepción.
+ * byGo: la arrancó un GO (informa cuánto después de la referencia común arrancó).
  */
-void runTest(uint8_t dst, uint16_t n) {
+void runTest(uint8_t dst, uint16_t n, bool byGo) {
     uint16_t msgBytes = customMessage.length() > 0 ? customMessage.length() : 1;
     resetAppStats();
     Serial.print(F("[TEST] inicio dst=0x"));
@@ -449,7 +521,12 @@ void runTest(uint8_t dst, uint16_t n) {
     Serial.print(F(" n="));
     Serial.print(n);
     Serial.print(F(" bytes/msg="));
-    Serial.println(msgBytes);
+    Serial.print(msgBytes);
+    if (byGo) {
+        Serial.print(F(" t_go_ms="));
+        Serial.print(millis() - goRefMs);
+    }
+    Serial.println();
 
     unsigned long t0 = millis();
     uint16_t sent = 0, ok = 0;
@@ -480,6 +557,23 @@ void runTest(uint8_t dst, uint16_t n) {
     Serial.print(F(" goodput_Bps="));
     Serial.println(ms > 0 ? (float)ok * msgBytes * 1000.0f / ms : 0.0f, 2);
     printAppStats();
+}
+
+/**
+ * Lee "<letra> <d> <n>" (T y P), con d = 1/2/3/B. Imprime el uso si está mal escrito.
+ */
+bool parseRunArgs(const String& cmd, uint8_t& dst, uint16_t& n) {
+    if (cmd.length() >= 5 && cmd.charAt(1) == ' ' && cmd.charAt(3) == ' ') {
+        char d = cmd.charAt(2);
+        dst = (d == 'B' || d == 'b') ? IRETH_ADDR_BROADCAST : (uint8_t)(d - '0');
+        long v = cmd.substring(4).toInt();
+        if (v > 0 && (dst == IRETH_ADDR_BROADCAST || (dst >= 1 && dst <= 3))) {
+            n = (uint16_t)v;
+            return true;
+        }
+    }
+    Serial.println(F("[APP] Uso: T|P <d> <n>  (ej: T 2 20, P B 10)"));
+    return false;
 }
 
 void processCommand(const String& cmd) {
@@ -514,19 +608,44 @@ void processCommand(const String& cmd) {
     }
 
     if (firstChar == 'T' || firstChar == 't') {
-        // Formato: T <d> <n>, con d = 1/2/3/B
-        if (cmd.length() < 5 || cmd.charAt(1) != ' ' || cmd.charAt(3) != ' ') {
-            Serial.println(F("[APP] Uso: T <d> <n>  (ej: T 2 20, T B 10)"));
+        uint8_t dst;
+        uint16_t n;
+        if (parseRunArgs(cmd, dst, n)) runTest(dst, n, false);
+        return;
+    }
+
+    if (firstChar == 'P' || firstChar == 'p') {
+        // Armar la corrida: queda esperando un GO (propio o de otro nodo)
+        if (parseRunArgs(cmd, runDst, runN)) {
+            runArmed   = true;
+            runPending = false;
+            Serial.print(F("[TEST] armada dst=0x"));
+            Serial.print(runDst, HEX);
+            Serial.print(F(" n="));
+            Serial.print(runN);
+            Serial.println(F(" (esperando GO)"));
+        }
+        return;
+    }
+
+    if (firstChar == 'G' || firstChar == 'g') {
+        long s = (cmd.length() > 2) ? cmd.substring(2).toInt() : GO_MIN_S;
+        if (s < GO_MIN_S || s > GO_MAX_S) {
+            Serial.println(F("[APP] Uso: G [s]  (s = 3-60 segundos hasta el inicio)"));
             return;
         }
-        char d = cmd.charAt(2);
-        uint8_t dst = (d == 'B' || d == 'b') ? IRETH_ADDR_BROADCAST : (uint8_t)(d - '0');
-        long n = cmd.substring(4).toInt();
-        if (n <= 0 || (dst != IRETH_ADDR_BROADCAST && (dst < 1 || dst > 3))) {
-            Serial.println(F("[APP] Uso: T <d> <n>  (ej: T 2 20, T B 10)"));
-            return;
+        sendGo((uint8_t)s);
+        return;
+    }
+
+    if (firstChar == 'X' || firstChar == 'x') {
+        // Durante una corrida, X la aborta desde runTest(); acá solo desarma
+        if (runArmed) {
+            runArmed = runPending = false;
+            Serial.println(F("[TEST] corrida armada cancelada"));
+        } else {
+            Serial.println(F("[APP] No hay corrida armada"));
         }
-        runTest(dst, (uint16_t)n);
         return;
     }
 
@@ -598,6 +717,12 @@ void loop() {
         }
     }
     checkReasmTimeouts();
+
+    // --- Corrida armada: arrancar en el instante acordado por el GO ---
+    if (runPending && (long)(millis() - runStartMs) >= 0) {
+        runPending = runArmed = false;
+        runTest(runDst, runN, true);
+    }
 
     // --- Lectura de comandos por Serial ---
     while (Serial.available()) {

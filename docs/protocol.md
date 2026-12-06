@@ -110,7 +110,8 @@ Pkt 4: addr=0xAA^0x31^0x02^0x02^0x00^0x80^0x01 = XOR, cmd=0xEE  ← CHECKSUM/END
 | Bit | Nombre | Significado |
 |-----|--------|-------------|
 | 0 | `MORE` (`IRETH_FLAG_MORE`) | More Fragments: el emisor sigue con otra trama del mismo mensaje. Los demás nodos extienden su NAV (ver CSMA/CA). |
-| 1–7 | — | Reservados (en 0) |
+| 1–2 | `COPY` (`IRETH_FLAG_COPY_MASK`) | Solo en broadcast: índice de la copia (0, 1 o 2). Ver "Referencia de tiempo del broadcast". En unicast va en 0. |
+| 3–7 | — | Reservados (en 0) |
 
 ### Número de secuencia (4 bits)
 
@@ -221,6 +222,30 @@ escuchar el propio canal mientras se emite). La colisión se infiere cuando el
 transmisor **no recibe ACK** dentro del timeout. El backoff exponencial reduce la  
 probabilidad de colisiones repetidas.
 
+### ¿Qué pasa si dos nodos quieren transmitir a la vez?
+
+Es la situación que cubre el CSMA/CA; no hace falta un mecanismo aparte (un "watchdog"
+del canal). Hay tres defensas, en orden:
+
+1. **Evitarla.** Antes de transmitir, cada nodo escucha el canal durante DIFS (200 ms)
+   y respeta el NAV. Si el canal está ocupado, espera a que se libere y suma un backoff
+   **aleatorio**, distinto en cada nodo. Dos nodos que esperaban el mismo fin de
+   transmisión no arrancan juntos.
+2. **Detectarla.** Si igual coinciden (los dos terminaron su espera en el mismo slot de
+   200 ms), las tramas se pisan, el receptor no puede decodificarlas y no manda ACK.
+   Cada emisor detecta la colisión porque **vence su timeout de ACK** (2 s): ningún
+   nodo se queda esperando para siempre.
+3. **Resolverla.** Cada emisor reintenta tras un backoff aleatorio de [0, CW) slots,
+   con CW que se duplica en cada fallo (2, 4, 8, 16 slots). La probabilidad de volver
+   a coincidir baja con cada intento. Después de `MAX_RETRY` (5) intentos, `send()`
+   devuelve error a la aplicación; si el canal estuvo ocupado demasiado tiempo
+   (`MAX_DEFER` = 10 esperas), también abandona. En ningún caso un nodo queda trabado.
+
+Validado en hardware el 2026-10-25 (bitácora 2.10 a 2.12): B y C mandándole 5 strings
+cada uno a A al mismo tiempo, 10/10 entregados, con un reintento por nodo. El nodo C,
+como observador del canal, muestra estas colisiones en vivo: tramas rotas (`[OBS] ERR`)
+y retransmisiones (`nota=retx`), ver [interfaz_serie.md](interfaz_serie.md).
+
 ### Flujo de recepción y ACK
 
 ```
@@ -273,6 +298,30 @@ Como no hay retransmisión, cada trama broadcast se emite `BCAST_REPEAT` = 3 vec
 el mismo SEQ, y cada receptor se queda con la primera copia que le llega. El costo es
 el triple de tiempo de canal. En las pruebas, un receptor recibió 44 de 45 copias y
 los 5 mensajes llegaron completos.
+
+### Referencia de tiempo del broadcast
+
+Cada copia lleva su índice en los bits 1–2 de FLAGS (0, 1, 2). Así, cualquier receptor
+puede calcular el instante en que **terminó la primera copia**, aunque se la haya
+perdido:
+
+```
+ref = instante de recepción − índice × BCAST_PERIOD(len)
+BCAST_PERIOD(len) = duración de la trama + DIFS (+ BCAST_EXTRA, medido en hardware)
+```
+
+El emisor guarda el mismo instante (`lastBcastRefMs`) al terminar la primera copia, y
+los receptores lo obtienen con `bcastRefMs(frame)`. Es la referencia común de tiempo
+que usa el arranque coordinado `GO` de la aplicación (ver
+[nodo_maestro.md](nodo_maestro.md)). La precisión esperada es de unos milisegundos (lo
+que tarda IRremote en entregar el paquete). Supone el canal libre entre copias: si una
+copia tuvo que esperar por canal ocupado, la referencia de los que recibieron una copia
+posterior se corre.
+
+**Limitación:** cada nodo mide el tiempo con su propio reloj. El del Arduino Uno es un
+resonador cerámico (tolerancia de hasta ±0,5 %), así que dos nodos pueden separarse
+hasta ~5 ms por segundo después del GO. Alcanza para arrancar juntos, pero en corridas
+largas con ranuras de tiempo (ALOHA ranurado) conviene repetir el GO.
 
 ---
 

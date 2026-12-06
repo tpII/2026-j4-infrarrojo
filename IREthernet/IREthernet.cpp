@@ -12,6 +12,23 @@
 #define SEND_NEC
 #include <IRremote.hpp>
 
+#if defined(ESP32)
+// Salida del registro de la librería. En la ESP32 la aplicación la desvía para copiar
+// el log a la terminal web; en los Uno se usa Serial directo (binario sin cambios).
+Print* IREthernetLogOut = &Serial;
+#undef Serial
+#define Serial (*IREthernetLogOut)
+#endif
+
+// Avisos al observador del canal: en los Uno no existen y no ocupan memoria
+#ifdef IRETH_OBSERVER
+#define IRETH_NOTIFY(...)        notify(__VA_ARGS__)
+#define IRETH_NOTIFY_STRAY(...)  notifyStray(__VA_ARGS__)
+#else
+#define IRETH_NOTIFY(...)
+#define IRETH_NOTIFY_STRAY(...)
+#endif
+
 // Instancia global
 IREthernetClass IREthernet;
 
@@ -86,6 +103,8 @@ bool IREthernetClass::isMediumBusy(uint16_t listenMs) {
                     if (receiveFrameBody(frame, IRETH_PKT_TIMEOUT_MS)) {
                         handleFrameDuringSend(frame);
                     }
+                } else {
+                    IRETH_NOTIFY_STRAY(proto, addr, cmd);
                 }
                 return true;
             }
@@ -123,6 +142,11 @@ bool IREthernetClass::sendFrame(const IRFrame& frame) {
     // Detener receptor para evitar autorecepción durante el envío
     IrReceiver.stop();
     delay(IRETH_INTER_PKT_MS);
+#ifdef IRETH_OBSERVER
+    // Inicio del preamble, como en las tramas recibidas (sin la pausa previa, en la que
+    // el canal todavía está libre)
+    unsigned long startMs = millis();
+#endif
 
     // Paquete 0: PREAMBLE (0xAA / 0x55)
     IrSender.sendNEC(IRETH_PREAMBLE_ADDR, IRETH_PREAMBLE_CMD, 0);
@@ -149,12 +173,14 @@ bool IREthernetClass::sendFrame(const IRFrame& frame) {
 
     // Último paquete: CHECKSUM (addr), END=0xEE (cmd)
     IrSender.sendNEC(frame.checksum, IRETH_END_CMD, 0);
+    _lastTxEndMs = millis();
 
     // Reiniciar y limpiar el receptor para escuchar inmediatamente
     delay(20);
     IrReceiver.start();
     IrReceiver.resume();
 
+    IRETH_NOTIFY(IRETH_OBS_TX, 0, 0, startMs, &frame);
     return true;
 }
 
@@ -188,11 +214,15 @@ bool IREthernetClass::recvNECPacket(uint8_t& addr, uint8_t& cmd, uint16_t timeou
 
 bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
     uint8_t addr, cmd;
+#ifdef IRETH_OBSERVER
+    unsigned long startMs = millis() - IRETH_NEC_PKT_MS;  // el preamble acaba de terminar
+#endif
 
     // Paquete 1: DST|SRC, TYPE|SEQ
     if (!recvNECPacket(addr, cmd, timeoutMs)) {
         Serial.println(F("[IRETH] Timeout esperando addr/type pkt"));
         stats.rxErrors++;
+        IRETH_NOTIFY(IRETH_OBS_ERR, IRETH_ERR_HDR_TIMEOUT, 0, startMs, &frame);
         return false;
     }
     frame.dst  = (addr >> 4) & 0x0F;
@@ -204,6 +234,7 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
     if (!recvNECPacket(addr, cmd, timeoutMs)) {
         Serial.println(F("[IRETH] Timeout esperando len/flags pkt"));
         stats.rxErrors++;
+        IRETH_NOTIFY(IRETH_OBS_ERR, IRETH_ERR_LEN_TIMEOUT, 1, startMs, &frame);
         return false;
     }
     frame.len   = addr;
@@ -215,6 +246,7 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
         Serial.println(frame.len);
         frame.valid = false;
         stats.rxErrors++;
+        IRETH_NOTIFY(IRETH_OBS_ERR, IRETH_ERR_LEN_INVALID, 2, startMs, &frame);
         return false;
     }
 
@@ -224,6 +256,7 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
         if (!recvNECPacket(addr, cmd, timeoutMs)) {
             Serial.println(F("[IRETH] Timeout en payload pkt"));
             stats.rxErrors++;
+            IRETH_NOTIFY(IRETH_OBS_ERR, IRETH_ERR_PAYLOAD_TIMEOUT, 2 + i / 2, startMs, &frame);
             return false;
         }
         frame.payload[i++] = addr;
@@ -236,6 +269,7 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
     if (!recvNECPacket(addr, cmd, timeoutMs)) {
         Serial.println(F("[IRETH] Timeout esperando checksum pkt"));
         stats.rxErrors++;
+        IRETH_NOTIFY(IRETH_OBS_ERR, IRETH_ERR_CS_TIMEOUT, 2 + (frame.len + 1) / 2, startMs, &frame);
         return false;
     }
     if (cmd != IRETH_END_CMD) {
@@ -243,6 +277,7 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
         Serial.println(cmd, HEX);
         frame.valid = false;
         stats.rxErrors++;
+        IRETH_NOTIFY(IRETH_OBS_ERR, IRETH_ERR_END_INVALID, IRETH_FRAME_PKTS(frame.len) - 1, startMs, &frame);
         return false;
     }
 
@@ -256,10 +291,13 @@ bool IREthernetClass::receiveFrameBody(IRFrame& frame, uint16_t timeoutMs) {
         Serial.println(frame.checksum, HEX);
         frame.valid = false;
         stats.rxErrors++;
+        IRETH_NOTIFY(IRETH_OBS_ERR, IRETH_ERR_CHECKSUM, IRETH_FRAME_PKTS(frame.len) - 1, startMs, &frame);
         return false;
     }
 
     frame.valid = true;
+    frame.rxMs  = millis();
+    IRETH_NOTIFY(IRETH_OBS_RX, 0, IRETH_FRAME_PKTS(frame.len) - 1, startMs, &frame);
     return true;
 }
 
@@ -295,10 +333,15 @@ bool IREthernetClass::receive(IRFrame& frame) {
     IrReceiver.resume();
 
     // Descartar paquetes que no sean NEC/ONKYO válidos o que no sean nuestro preamble
-    if (raw == 0 || (proto != NEC && proto != ONKYO)) {
+    if (raw == 0) {
+        return false;
+    }
+    if (proto != NEC && proto != ONKYO) {
+        IRETH_NOTIFY_STRAY(proto, addr, cmd);
         return false;
     }
     if (addr != IRETH_PREAMBLE_ADDR || cmd != IRETH_PREAMBLE_CMD) {
+        IRETH_NOTIFY_STRAY(proto, addr, cmd);
         return false;
     }
 
@@ -445,6 +488,7 @@ bool IREthernetClass::waitForAck(uint8_t from, uint8_t seq, uint16_t timeoutMs) 
             break;
         }
         if (addr != IRETH_PREAMBLE_ADDR || cmd != IRETH_PREAMBLE_CMD) {
+            IRETH_NOTIFY_STRAY(NEC, addr, cmd);
             continue; // no es un preamble IREthernet
         }
 
@@ -562,7 +606,13 @@ bool IREthernetClass::sendBroadcast(const IRFrame& frame) {
         Serial.print('/');
         Serial.println(IRETH_BCAST_REPEAT);
 
-        sendFrame(frame);
+        // Cada copia lleva su índice en FLAGS: el receptor que se perdió las primeras
+        // puede calcular cuándo terminó la primera (referencia común de tiempo)
+        IRFrame copy = frame;
+        copy.flags    = (frame.flags & ~IRETH_FLAG_COPY_MASK) | (copies << IRETH_FLAG_COPY_SHIFT);
+        copy.checksum = computeChecksum(copy);
+        sendFrame(copy);
+        if (copies == 0) lastBcastRefMs = _lastTxEndMs;
         stats.txFrames++;
         copies++;
         _cw = IRETH_CW_MIN;
@@ -664,6 +714,36 @@ bool IREthernetClass::send(uint8_t dst, uint8_t* data, uint8_t len, bool moreFra
     stats.txFail++;
     return false;
 }
+
+// ============================================================
+// Observación del canal (ESP32)
+// ============================================================
+
+#ifdef IRETH_OBSERVER
+void IREthernetClass::notify(uint8_t kind, uint8_t info, uint8_t pkts, unsigned long startMs,
+                             const IRFrame* frame) {
+    if (_observer == nullptr) return;
+    IRObsEvent ev;
+    ev.kind    = kind;
+    ev.info    = info;
+    ev.pkts    = pkts;
+    ev.startMs = startMs;
+    ev.endMs   = (kind == IRETH_OBS_TX) ? _lastTxEndMs : millis();
+    if (frame) ev.frame = *frame;
+    else       memset(&ev.frame, 0, sizeof(ev.frame));
+    _observer(ev);
+}
+
+void IREthernetClass::notifyStray(uint8_t proto, uint8_t addr, uint8_t cmd) {
+    if (_observer == nullptr) return;
+    IRFrame f;
+    memset(&f, 0, sizeof(f));
+    f.len        = 2;
+    f.payload[0] = addr;
+    f.payload[1] = cmd;
+    notify(IRETH_OBS_STRAY, proto, 0, millis() - IRETH_NEC_PKT_MS, &f);
+}
+#endif
 
 // ============================================================
 // Estadísticas

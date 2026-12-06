@@ -1,8 +1,12 @@
 # Red Auxiliar de Medición — Roadmap
 
-> [!NOTE]
-> Esta funcionalidad está **planteada pero no implementada** en la iteración actual.  
-> Se documenta acá para tener una base de diseño para la próxima etapa.
+> [!IMPORTANT]
+> **Reemplazado por [nodo_maestro.md](nodo_maestro.md).** Cada nodo se maneja desde su
+> propio dispositivo por USB (frontend de control) y la ESP32 publica por WiFi lo que
+> observa en el canal. La opción 3 de este documento se había descartado porque suponía
+> WiFi en cada nodo; el diseño actual solo necesita WiFi en la ESP32. Las métricas están
+> en [metricas.md](metricas.md). Este documento se conserva como registro de las
+> opciones evaluadas.
 
 ---
 

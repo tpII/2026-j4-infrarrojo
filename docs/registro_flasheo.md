@@ -134,6 +134,115 @@ verified`). En la ESP32, esptool verificó el hash de cada segmento.
    veces la placa quedó en modo descarga después de flashear, sin responder. En una de
    ellas se perdió una corrida completa de pruebas (`sesion5_C_en_modo_descarga.log`).
 
+## 2026-11-03 — Nodo maestro, paso 1 (registro en vivo por WiFi)
+
+Rama `feature/nodo-maestro`. Mismo toolchain que antes, más la librería **WebSockets 2.7.2**
+(Links2004/arduinoWebSockets), instalada solo en `irb-tools\sb\libraries`.
+
+| Nodo | Puerto | Tamaño | sha256 del binario | Flasheado |
+|------|--------|--------|--------------------|-----------|
+| A | COM10 | 24642 B (76 %), RAM libre 1142 B | `6e660d20…5975cfdf` (`.hex`) | No: idéntico a la iteración 5 |
+| B | COM5  | 24648 B (76 %), RAM libre 1142 B | `66e36266…20259b1c` (`.hex`) | No: idéntico a la iteración 5 |
+| C | COM11 | 984274 B (75 %), RAM estática 83456 B | `a8c424ae7df6fe50456781f7401986293df8941cea57e02334747926c13f6894` (`.bin`) | Sí |
+
+- El cambio en `IREthernet.cpp` (desvío del log para la terminal web) está dentro de
+  `#if defined(ESP32)`: los `.hex` de A y B se recompilaron y dieron el mismo hash.
+- C cambió de COM13 a COM11 al pasar su cable a otro puerto USB.
+- Problema de alimentación al encender el WiFi: ver [bitácora 2.13](bitacora.md#213-brownout-de-la-esp32-al-encender-el-wifi).
+
+### Lecciones del flasheo de este día
+
+- Con el cable IO0–GND puesto **y haciendo buen contacto**, `esptool --before default-reset`
+  entra solo en modo descarga (el reset por RTS funciona; lo que falla es bajar IO0). No hace
+  falta apretar RESET. Si responde `boot:0x13`, el cable no hace contacto.
+- Dos intentos con `--before no-reset` (la placa ya en modo descarga por RESET manual)
+  escribieron bootloader y particiones pero se cortaron al empezar con la aplicación
+  (`No more data to read from the serial port`). Con `--before default-reset` y el cable
+  puesto, la aplicación se escribió y verificó a 460800 baud en 15 s.
+- Si solo cambia la aplicación, alcanza con escribir `0x10000 node_C.ino.bin`.
+- `irb-tools\build.sh <A|B|C>` copia las fuentes del repo a `irb-tools\src` y compila.
+
+## 2026-11-04 — Nodo maestro, paso 1: cable nuevo, E12 preliminar y heartbeat
+
+Solo la ESP32, de nuevo en **COM13** (cable micro-USB nuevo). A y B sin cambios.
+
+| # | Firmware de C | Tamaño | sha256 del `.bin` |
+|---|---------------|--------|-------------------|
+| 1 | `WIFI_ENABLED 0` (condición "WiFi apagado" de E12) | 314038 B (23 %) | `a861b6cc0de9c4859cfdd8435e457781b4b14fb50e6f94226d0cbc1454991740` |
+| 2 | Normal, con heartbeat del WebSocket y eventos del AP (**cargado**) | 985546 B (75 %), RAM estática 83456 B | `009d5917946377315a644ddac4f2c25f38ee715b9db610e392a7c5c08e02245d` |
+
+- Con el cable nuevo, a 460800 baud el flasheo se cortó (`No more data to read from the serial
+  port`) antes de escribir. A **115200 baud** funcionó las dos veces (16 s y 58 s). Usar 115200
+  con este cable.
+
+## 2026-11-05 — C vuelve al firmware de `main` para una demo
+
+Para mostrar la versión sin WiFi, se compiló `node_C` desde `main` (protocolo de la
+iteración 5, sin nada del nodo maestro) y se flasheó en **COM11** a 115200 baud.
+Arranque verificado: banner sin líneas `[SYS]` ni `[WEB]`, sin brownout.
+
+| Nodo | Tamaño | sha256 del `.bin` |
+|------|--------|-------------------|
+| C | 312954 B (23 %) | `bfbb6f5be4d64472ed35ac34b5e9fd519188525ec82b5756fb9f48f331871643` |
+
+Mismo tamaño que la iteración 5 del 2026-10-25. El hash difiere porque la ESP32 guarda
+en el binario la fecha y hora de compilación. A y B no se tocaron.
+
+**Estado actual de las placas:** C tiene el firmware de `main`. Para seguir en
+`feature/nodo-maestro` hay que flashear los tres nodos con la versión de esa rama
+(el GO cambia la librería, así que A y B también).
+
+## 2026-12-04 — Monitor del canal y GO (pasos 2 y 3)
+
+Commit `0cb6572` de `feature/nodo-maestro`, los tres nodos. Mismo toolchain que el
+2026-11-03 (con WebSockets 2.7.2 para C). Puertos identificados por número de serie USB
+y banner.
+
+| Nodo | Puerto | Tamaño | sha256 del binario |
+|------|--------|--------|--------------------|
+| A | COM10 | 26172 B (81 %), RAM libre 1109 B | `b49b5e4d52caf4836a2f215dec8d76a7ef348690338fe5c5dd4629582cd6939c` (`.hex`) |
+| B | COM5  | 26178 B (81 %), RAM libre 1109 B | `b94d8841739e9c002d0f299bcdd885ab891ccc7e45f8ed180678ceb89f9bf6c3` (`.hex`) |
+| C | COM13 | 990886 B (75 %), RAM estática 84960 B | `2612d587552157572f2d51b6ec3abf8a2808e3bfb7537657671bc54fd4a2c54d` (`.bin`) |
+
+- A y B: `arduino-cli upload --verify`; avrdude informó `bytes of flash verified`.
+- C: `esptool` 5.3.1 a 115200 baud, `--before default-reset` con IO0–GND puesto, los
+  cuatro segmentos (`0x1000`, `0x8000`, `0xE000`, `0x10000`), porque la placa tenía el
+  firmware de `main`. `Hash of data verified` en todos. Se retiró el cable, se reseteó
+  por RTS y se verificó el arranque (`boot:0x13`, banner, AP listo) antes de abrir el
+  monitor.
+- Resultados de las pruebas: [bitácora, sección 6](bitacora.md#6-validación-en-hardware-del-monitor-del-canal-y-el-go-2026-12-04).
+
+### Arreglos del observador (mismo día, commit `138c8f8`)
+
+Solo C: agrupación de ráfagas (`sin_preambulo`), inicio de `[OBS] TX` después de la pausa
+inicial y `webLog()` sin cortar líneas (ver [bitácora 2.14](bitacora.md#214-el-observador-no-reconoce-las-colisiones-sincronizadas)).
+El cambio de la librería está dentro de `#ifdef IRETH_OBSERVER`: recompilados, los `.hex`
+de A y B dieron el **mismo hash** de arriba y no se reflashearon.
+
+| Nodo | Puerto | Tamaño | sha256 del `.bin` |
+|------|--------|--------|-------------------|
+| C | COM13 | 991502 B (75 %), RAM estática 84984 B | `dcca6203b1cd3cbbc5e3e715f8e39eabd372313b1fee01e8573380180b7f7b91` |
+
+Solo la aplicación (`0x10000`), 115200 baud, IO0–GND, `Hash of data verified` (58 s).
+Arranque verificado por RTS antes del monitor.
+
+**Estado actual de las placas:** los tres nodos tienen el firmware del commit `138c8f8`.
+A y B no se reflashearon porque su binario es idéntico al de `0cb6572`; C se flasheó
+con el binario de esta tabla, compilado desde el mismo código que quedó en `138c8f8`.
+
+### Página nueva del monitor (mismo día, rama `mejoras-back-front`, sin commit)
+
+Solo C: `INDEX_HTML` reemplazado por el monitor nuevo (misma fuente que
+`docs/panel_monitoreo_preview.html`). Se grabó dos veces; la segunda, con los arreglos
+de p_rt, éxito por enlace, S y el reloj de la ocupación encontrados en la primera prueba.
+
+| Nodo | Puerto | Tamaño | sha256 del `.bin` |
+|------|--------|--------|-------------------|
+| C | COM13 | 1035902 B (79 %), RAM estática 84984 B | `285d3ab07a80ed7b532d6c45fdbd08ec1cbe9df6e454d6f792a825413bcaaed1` |
+
+Solo la aplicación (`0x10000`), 115200 baud, IO0–GND, `Hash of data verified`. Arranque
+verificado por RTS (`boot:0x13`, banner, AP listo). A y B no cambiaron.
+
 ### Herramientas auxiliares
 
 - En `C:\Users\estan\irb-tools`, fuera de `%TEMP%`: venv con pyserial, copia de
