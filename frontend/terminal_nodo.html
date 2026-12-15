@@ -418,7 +418,7 @@ async function openSerialPortInstance(port, labelSuffix) {
 
 async function connectWebSerial() {
   if (!('serial' in navigator)) {
-    const msg = 'Web Serial API requiere Google Chrome o Microsoft Edge en http://localhost o HTTPS. Ejecutá docs/abrir_terminales.bat en Windows.';
+    const msg = 'Web Serial API requiere Google Chrome o Microsoft Edge en http://localhost o HTTPS. Ejecutá frontend/abrir_terminales.bat en Windows.';
     alert(msg);
     appendConsoleLine('[SISTEMA] ' + msg);
     return;

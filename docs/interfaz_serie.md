@@ -14,9 +14,9 @@ Las dos leen las mismas líneas de texto. Ver el diseño en [nodo_maestro.md](no
 
 ## 1. Conexión por USB (frontend de control)
 
-El frontend es [terminal_nodo.html](terminal_nodo.html) (Web Serial, Chrome o Edge). Se
-abre con [abrir_terminales.bat](abrir_terminales.bat): levanta un servidor local en
-`http://localhost:8000` (8000–8010, el primero libre) que sirve solo la carpeta `docs/`,
+El frontend es [terminal_nodo.html](../frontend/terminal_nodo.html) (Web Serial, Chrome o Edge). Se
+abre con [abrir_terminales.bat](../frontend/abrir_terminales.bat): levanta un servidor local en
+`http://localhost:8000` (8000–8010, el primero libre) que sirve solo la carpeta `frontend/`,
 y abre una pestaña por cada placa USB que encuentra (y otra si se enchufa una nueva
 mientras está abierto). Hace falta `localhost` porque Web Serial no funciona en un
 archivo abierto con doble clic.
@@ -300,7 +300,7 @@ formato `<ms> <línea>`, por ejemplo:
 - Líneas de más de 160 bytes llegan partidas en dos mensajes.
 - El servidor corta a un cliente que deja de responder en ~20 s (heartbeat).
 
-**La página.** La fuente es [panel_monitoreo_preview.html](panel_monitoreo_preview.html)
+**La página.** La fuente es [panel_monitoreo_preview.html](../frontend/panel_monitoreo_preview.html)
 y es idéntica al contenido de `INDEX_HTML` en `node_C/node_C.ino` (cadena
 `R"HTML( … )HTML"`): un único archivo con el CSS y el JS adentro, porque la placa no
 tiene sistema de archivos. Si se cambia una, copiar a la otra y reflashear C. **Ojo:** el

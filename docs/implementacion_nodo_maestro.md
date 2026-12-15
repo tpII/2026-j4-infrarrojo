@@ -122,8 +122,8 @@ arrancan juntas (ver [nodo_maestro.md, sección 6](nodo_maestro.md#6-arranque-co
 
 Un HTML local con Web Serial que reemplaza al monitor serie (ver [nodo_maestro.md,
 sección 4](nodo_maestro.md#4-frontend-de-control-a-cargo-de-otro-integrante)). No
-requiere cambios de firmware. Hecho: [terminal_nodo.html](terminal_nodo.html) +
-[abrir_terminales.bat](abrir_terminales.bat) (sirve `docs/` en `http://localhost`).
+requiere cambios de firmware. Hecho: [terminal_nodo.html](../frontend/terminal_nodo.html) +
+[abrir_terminales.bat](../frontend/abrir_terminales.bat) (sirve `frontend/` en `http://localhost`).
 
 **Verificación:**
 - [ ] Abierto con `abrir_terminales.bat` en Chrome y en Edge, se conecta a un Uno y a la
@@ -142,7 +142,7 @@ requiere cambios de firmware. Hecho: [terminal_nodo.html](terminal_nodo.html) +
 Página servida por C que muestra las líneas `[OBS]`, `[CHAN]` y `[LINK]` de forma
 prolija (ver [interfaz_serie.md, sección 5](interfaz_serie.md#5-nodo-c-por-wifi-monitor-del-canal)).
 Hecho: `INDEX_HTML` en `node_C.ino`, con la misma fuente en
-[panel_monitoreo_preview.html](panel_monitoreo_preview.html).
+[panel_monitoreo_preview.html](../frontend/panel_monitoreo_preview.html).
 
 **Verificación:**
 - [ ] Muestra en vivo tramas, ACK, retransmisiones y tramas rotas durante una prueba

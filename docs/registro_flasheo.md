@@ -233,7 +233,7 @@ con el binario de esta tabla, compilado desde el mismo código que quedó en `13
 ### Página nueva del monitor (mismo día, rama `mejoras-back-front`, sin commit)
 
 Solo C: `INDEX_HTML` reemplazado por el monitor nuevo (misma fuente que
-`docs/panel_monitoreo_preview.html`). Se grabó dos veces; la segunda, con los arreglos
+`frontend/panel_monitoreo_preview.html`). Se grabó dos veces; la segunda, con los arreglos
 de p_rt, éxito por enlace, S y el reloj de la ocupación encontrados en la primera prueba.
 
 | Nodo | Puerto | Tamaño | sha256 del `.bin` |
